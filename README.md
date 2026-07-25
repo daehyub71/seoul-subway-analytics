@@ -2,6 +2,7 @@
 
 # Seoul Subway Analytics
 
+**Live:** https://seoul-subway-analytics.vercel.app
 A map-first dashboard built from 11.5 years of Seoul subway tap-in/tap-out records — 2015-01-01 through 2026-06-30, 50 source CSV files, 2,480,294 raw rows aggregated to 2,138,582 station-day rows. A local Python pipeline reduces that to a handful of pre-aggregated JSON files; a Next.js app renders them as an interactive map, a day-of-week comparison, and per-station detail pages. The dashboard answers three questions: which parts of Seoul run on a weekday rhythm and which run on a weekend rhythm, how that rhythm changed between 2019 and 2026, and what happened to nearby stations when a new line opened.
 
 ## Findings
