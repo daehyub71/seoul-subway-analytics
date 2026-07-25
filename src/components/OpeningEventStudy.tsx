@@ -164,7 +164,8 @@ export default function OpeningEventStudy({
     () => points.filter((p) => p.rel < -1 && excludesZero(p)).length,
     [points],
   );
-  const preCount = useMemo(() => points.filter((p) => p.rel < 0).length, [points]);
+  // 기준월(rel = −1)은 정의상 0이므로 분모에서 뺀다
+  const preCount = useMemo(() => points.filter((p) => p.rel < -1).length, [points]);
 
   const title = caption ?? "이벤트 스터디";
   const count = points.length;
@@ -316,7 +317,7 @@ export default function OpeningEventStudy({
         <svg
           role="img"
           tabIndex={0}
-          aria-label={`${title} — 개통 전 ${preCount}개월과 개통 후의 월별 계수 및 95% 신뢰구간`}
+          aria-label={`${title} — 개통 전후 월별 계수와 95% 신뢰구간. 기준월을 뺀 개통 전 ${preCount}개월 중 ${preSignificant}개월의 신뢰구간이 0을 포함하지 않는다`}
           aria-describedby={readoutId}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="xMidYMid meet"
@@ -509,9 +510,9 @@ export default function OpeningEventStudy({
 
       <p style={noteStyle}>
         점은 계수, 세로선은 95% 신뢰구간이다. 속 빈 원이 개통 전, 채운 원이 개통 후다.
-        기준월은 개통 −1개월이며 그 달의 계수는 정의상 0이다. 개통 전 {preCount}개월 중{" "}
-        {preSignificant}개월의 신뢰구간이 0을 포함하지 않는다 — 사전 추세가 없다고 보기
-        어렵다는 뜻이다.
+        기준월은 개통 −1개월이며 그 달의 계수는 정의상 0이다. 기준월을 뺀 개통 전{" "}
+        {preCount}개월 가운데 {preSignificant}개월에서 신뢰구간이 0을 포함하지 않는다 —
+        사전 추세가 없다고 보기 어렵다는 뜻이다.
       </p>
       <p style={noteStyle}>
         모든 값은 표 보기로도 도달할 수 있다. 결측이 있으면 {DASH}로 남기고 0으로 채우지
