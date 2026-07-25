@@ -438,11 +438,13 @@ M4와 같은 방식 — 공유 계약(타입·로더·`weekday.ts`·`station.ts`
 
 ### 배포
 
-- [ ] **리포 내 파일명 전부 ASCII 확인** (PLAN R-5 — 워크스페이스 실제 사고 사례)
+- [x] **리포 내 파일명 전부 ASCII 확인** (PLAN R-5 — 워크스페이스 실제 사고 사례)
 - [x] `README.md` (영어) · `README_KO.md` (한국어), 상호 링크
 - [ ] 스크린샷 촬영 → `docs/` (사용자 육안 확인과 함께)
-- [ ] Vercel 배포
-- [ ] 배포 URL에서 4개 페이지 정상 동작 확인
+- [x] GitHub 저장소 생성·푸시 — `daehyub71/seoul-subway-analytics` (public, 2026-07-25)
+- [x] **깨끗한 클론에서 `npm ci` → `npm run build` 성공 확인** — Vercel이 하는 일을 그대로 재현. 465 페이지 생성
+- [ ] Vercel 임포트 (사용자 계정 작업)
+- [ ] 배포 URL에서 5개 페이지 정상 동작 확인
 - [ ] 워크스페이스 `../CLAUDE.md` 프로젝트 표에 배포 URL 기록
 
 ### 완료 기준
