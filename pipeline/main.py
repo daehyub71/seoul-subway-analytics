@@ -1,0 +1,89 @@
+"""파이프라인 진입점 (F6.1).
+
+M1 시점에서는 원본을 읽어 역-일자 단위 정규화 테이블을 만들고 요약을 보고한다.
+JSON 산출은 M2에서 붙인다.
+
+    python -m pipeline.main
+"""
+
+import argparse
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from pipeline import paths
+from pipeline.aggregate import aggregate_station_daily, station_lines, weekday_daily_mean
+from pipeline.io.coords import CoordJoin, join_coords
+from pipeline.io.loader import load_card_data
+
+logger = logging.getLogger("pipeline")
+
+
+@dataclass(frozen=True)
+class NormalizedData:
+    """이후 모든 분석의 단일 출처가 되는 중간 산출물."""
+
+    daily: pd.DataFrame
+    lines: dict[str, list[str]]
+    coords: CoordJoin
+    source_rows: int
+
+
+def build(files: list[Path] | None = None) -> NormalizedData:
+    """원본 CSV를 읽어 역-일자 단위 정규화 테이블을 만든다."""
+    raw = load_card_data(files)
+    daily = aggregate_station_daily(raw)
+    return NormalizedData(
+        daily=daily,
+        lines=station_lines(raw),
+        coords=join_coords(daily["station"].unique()),
+        source_rows=len(raw),
+    )
+
+
+def report(data: NormalizedData, elapsed: float) -> str:
+    """실행 요약을 사람이 읽을 수 있는 형태로 만든다."""
+    daily, means = data.daily, weekday_daily_mean(data.daily)
+    lines = [
+        "=== 파이프라인 요약 ===",
+        f"원본 행         {data.source_rows:,}",
+        f"역-일자 행      {len(daily):,}",
+        f"역 수           {daily['station'].nunique():,}",
+        f"노선 수         {len({ln for lns in data.lines.values() for ln in lns}):,}",
+        f"기간            {daily['date'].min():%Y-%m-%d} ~ {daily['date'].max():%Y-%m-%d}",
+        f"좌표 매칭       {len(data.coords.found):,} / 미매칭 {len(data.coords.missing):,}",
+        f"평일 5천명 이상 {int((means >= 5000).sum()):,}개 역",
+        f"실행 시간       {elapsed:.1f}초",
+    ]
+    if data.coords.missing:
+        lines.append("미매칭 역: " + ", ".join(data.coords.missing))
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="서울 지하철 승하차 데이터 파이프라인")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="원본 파일 중 앞에서 N개만 처리 (개발용)",
+    )
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    files = paths.card_files()
+    if args.limit is not None:
+        files = files[: args.limit]
+
+    started = time.perf_counter()
+    data = build(files)
+    print(report(data, time.perf_counter() - started))
+    return 1 if data.coords.missing else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

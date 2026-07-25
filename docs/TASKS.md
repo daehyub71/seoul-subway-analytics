@@ -12,7 +12,7 @@
 |---------|------|------|--------|
 | 사전 문서 | SPEC · PLAN · DESIGN · 시안 합의 | ✅ 완료 | 2026-07-25 |
 | M0 | 프로젝트 셋업 | ✅ 완료 | 2026-07-25 |
-| M1 | 데이터 파이프라인 코어 | ⬜ 대기 | |
+| M1 | 데이터 파이프라인 코어 | ✅ 완료 | 2026-07-25 |
 | M2 | 지표 산출과 JSON 내보내기 | ⬜ 대기 | |
 | M3 | DiD 분석 | ⬜ 대기 | |
 | M4 | 프론트엔드 기반 + 기능 지도 | ⬜ 대기 | |
@@ -76,43 +76,58 @@ M2와 M3은 둘 다 M1에만 의존하므로 병행 가능하다.
 
 ---
 
-## M1 — 데이터 파이프라인 코어
+## M1 — 데이터 파이프라인 코어 ✅ (완료 2026-07-25)
 
-TDD 필수 구간이다. 순수 함수는 **테스트를 먼저 작성**한다.
+TDD 필수 구간이다. 순수 함수는 **테스트를 먼저 작성**한다. 아래 모든 항목이 Red → Green 순서를 실제로 거쳤다.
 
 ### 입출력 (R1, R5, R6)
 
-- [ ] **[Red]** `test_loader_encoding_detection` — CP949 10개 파일 판별 (T2)
-- [ ] `io/loader.py` — 인코딩 자동 감지 (UTF-8 시도 → 실패 시 CP949)
-- [ ] `io/loader.py` — 수치 파싱 (`"14586.0"` → `14586`), 앞 6개 컬럼만 사용
-- [ ] **[Red]** `test_coords_join_missing_reports` — 미매칭 시 경고 발생 (T4)
-- [ ] `io/coords.py` — 좌표 3단 폴백 (canonical → 역사마스터 → 경고)
+- [x] **[Red]** `test_loader_encoding_detection` — CP949 10개 파일 판별 (T2)
+- [x] `io/loader.py` — 인코딩 자동 감지 (UTF-8 시도 → 실패 시 CP949)
+- [x] `io/loader.py` — 수치 파싱 (`"14586.0"` → `14586`), 앞 6개 컬럼만 사용
+- [x] **[Red]** `test_coords_join_missing_reports` — 미매칭 시 경고 발생 (T4)
+- [x] `io/coords.py` — 좌표 **3단** 폴백 (canonical → 역사마스터 → raw → 경고)
 
 ### 정규화 (R2, R4)
 
-- [ ] **[Red]** `test_normalize_station_name` — 병기역명 61건 (T3)
-- [ ] `normalize.py` — 역명 괄호 제거
-- [ ] `normalize.py` — 노선명 매핑 (`9호선2단계` / `9호선2~3단계` → `9호선(연장)`)
+- [x] **[Red]** `test_normalize_station` — 병기역명·공백·개명 별칭 (T3)
+- [x] `normalize.py` — 역명 괄호 제거
+- [x] `normalize.py` — 공백 제거, 개명 별칭 매핑 (SPEC Q7 대응으로 추가)
+- [x] `normalize.py` — 노선명 매핑 (`9호선2단계` / `9호선2~3단계` → `9호선(연장)`)
 
 ### 집계 (R3, R8)
 
-- [ ] **[Red]** `test_transfer_station_summed` — 환승역 합산 회귀 테스트 (T1) ⚠ **최우선**
-- [ ] `aggregate.py` — (정규화 역명, 날짜) 단위 합산
-- [ ] `aggregate.py` — 최소 규모 필터 (평일 일평균 5,000명)
-- [ ] **[Red]** `test_missing_not_zero_filled` — 결측을 0으로 대체하지 않음 (T7)
+- [x] **[Red]** `test_transfer_station_is_summed_across_lines` — 환승역 합산 (T1) ⚠ **최우선**
+- [x] `aggregate.py` — (정규화 역명, 날짜) 단위 합산
+- [x] `aggregate.py` — 최소 규모 필터 (평일 일평균 5,000명)
+- [x] **[Red]** `test_aggregate_does_not_fill_missing_dates_with_zero` — 결측 0 대체 금지 (T7)
 
 ### 통합
 
-- [ ] `main.py` CLI 진입점 (F6.1)
-- [ ] 소규모 픽스처 기반 통합 테스트
+- [x] `main.py` CLI 진입점 (F6.1) — `python -m pipeline.main`, `--limit` 옵션
+- [x] `tests/test_pipeline.py` — 전량 로드 통합 테스트 (실데이터 앵커)
 
 ### 완료 기준
 
-- [ ] 원본 50개 파일 전량 로드 성공
-- [ ] 좌표 미매칭 0건 또는 전체 목록 보고 (F6.4)
-- [ ] 환승역 합산 회귀 테스트 통과 (T1)
-- [ ] 파이프라인 실행 시간 측정치를 §트러블슈팅에 기록
-- [ ] 검증 3단계 통과 · 사용자 확인
+- [x] 원본 50개 파일 전량 로드 성공 — **2,480,294행 → 역-일자 2,138,582행**
+- [x] 좌표 미매칭 **1건**(초성리) 전체 목록 보고 (F6.4) — SPEC Q9로 해결 불가 확정
+- [x] 환승역 합산 회귀 테스트 통과 (T1)
+- [x] 파이프라인 실행 시간 **3.9초** (N7 기준 10분 대비 여유)
+- [x] 검증 6개 명령 전부 통과 (pytest 44 passed)
+- [ ] 사용자 확인
+
+### 실측 결과
+
+| 항목 | 값 |
+|------|-----|
+| 원본 행 | 2,480,294 |
+| 역-일자 행 | 2,138,582 |
+| 역 수 | 542 |
+| 노선 수 | 27 |
+| 기간 | 2015-01-01 ~ 2026-06-30 |
+| 좌표 매칭 | 541 / 미매칭 1 |
+| 평일 5천명 이상 | 474개 역 |
+| 실행 시간 | 3.9초 |
 
 > **T1이 이 마일스톤의 핵심이다.** 합산을 누락하면 신촌 +1.31 같은 허위 급변이 발생한다 (SPEC §3.3 실측).
 
@@ -350,3 +365,12 @@ TDD 필수 구간이다. 순수 함수는 **테스트를 먼저 작성**한다.
 | `npm install`이 **seoul-lib-events에서 실행됨** | 설정 파일 참고를 위해 해당 디렉토리로 `cd` 한 상태가 다음 명령까지 유지됨 — 셸 작업 디렉토리는 명령 간에 지속된다 | `git checkout -- package-lock.json`으로 원상복구(package.json 변경 없음, 선택적 전이 의존성 항목만 추가됐음을 확인). 이후 명령마다 `pwd`로 위치 확인. 프로젝트 CLAUDE.md에 규칙으로 명문화 |
 | Vitest와 pytest가 모두 `tests/`를 쓰면 충돌 | 참고 프로젝트(seoul-lib-events)는 JS 전용이라 `tests/`를 프론트가 사용 | 다중 스택이므로 분리 — `tests/`는 pytest 전용, 프론트 테스트는 `src/**/*.test.ts(x)`로 co-locate |
 | `npm run build`가 `tsconfig.json`의 `jsx`를 `react-jsx`로 자동 수정 | Next.js가 자동 런타임을 요구 | 의도된 변경이므로 그대로 수용 |
+
+### M1 (2026-07-25)
+
+| 문제 | 원인 | 해결 |
+|------|------|------|
+| 좌표 미매칭 5개 역 (당고개·동두천 중앙·쌍용동·인천국제공항·초성리) | 원인이 역별로 달랐음 — 좌표 소스 누락 1건, 공백 표기 1건, 개명 2건, 데이터 부재 1건 | `당고개`는 `station_coords_raw.csv`에만 있어 3단 폴백 추가(R6). `동두천 중앙`은 공백 제거로 해결. `인천국제공항`→`인천공항1터미널`, `쌍용동`→`쌍용` 별칭 매핑 추가(R2). **`초성리`는 3개 좌표 파일 어디에도 없어 해결 불가** — SPEC Q9로 기록하고 통합 테스트에 기대값으로 고정 |
+| `station_coords_raw.csv` 로드 시 `could not convert string to float: ''` | 730행 중 30행의 좌표가 비어 있음 (미사·하남풍산·석촌고분 등) | 빈 좌표 행은 건너뛴다 |
+| `mypy`가 numpy 스텁에서 `Type statement is only supported in Python 3.12` 오류 | `python_version = "3.11"` 고정 때문에 3.13 환경의 numpy 스텁을 3.11로 해석 | mypy의 `python_version` 고정을 제거하고 실행 인터프리터를 따르게 함. 3.11 호환성은 ruff `target-version = "py311"`이 계속 검사 |
+| 테스트가 `df["date"].dtype == "datetime64[ns]"`에서 실패 | **pandas 3.0은 datetime64[us], 2.x는 [ns]** — 사전에 우려했던 pandas 3.0 차이가 실제로 나타남 | 테스트를 해상도 비의존(`dtype.kind == "M"`)으로 수정. 구현은 그대로 |

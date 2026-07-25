@@ -13,6 +13,7 @@ OUTPUT_DIR = PROJECT_ROOT / "public" / "data"
 CARD_GLOB = "CARD_SUBWAY_MONTH_*.csv"
 COORDS_CANONICAL = "station_coords_canonical.csv"
 COORDS_MASTER = "지하철역_GEOM (역사마스터).csv"
+COORDS_RAW = "station_coords_raw.csv"
 
 
 def card_files() -> list[Path]:
