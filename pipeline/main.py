@@ -16,8 +16,10 @@ import pandas as pd
 
 from pipeline import paths
 from pipeline.aggregate import aggregate_station_daily, station_lines, weekday_daily_mean
+from pipeline.export import ExportResult, build_payloads, write_payloads
 from pipeline.io.coords import CoordJoin, join_coords
 from pipeline.io.loader import load_card_data
+from pipeline.region import NON_METRO_STATIONS, filter_metro
 
 logger = logging.getLogger("pipeline")
 
@@ -33,7 +35,11 @@ class NormalizedData:
 
 
 def build(files: list[Path] | None = None) -> NormalizedData:
-    """원본 CSV를 읽어 역-일자 단위 정규화 테이블을 만든다."""
+    """원본 CSV를 읽어 역-일자 단위 정규화 테이블을 만든다.
+
+    권역 필터(R9)는 여기서 적용하지 않는다. 이 테이블은 손실 없는 단일 출처로 두고,
+    분석 모집단 한정은 지표 산출 단계에서 한다.
+    """
     raw = load_card_data(files)
     daily = aggregate_station_daily(raw)
     return NormalizedData(
@@ -42,6 +48,18 @@ def build(files: list[Path] | None = None) -> NormalizedData:
         coords=join_coords(daily["station"].unique()),
         source_rows=len(raw),
     )
+
+
+def export(data: NormalizedData) -> ExportResult:
+    """수도권으로 한정한 뒤 사전집계 JSON을 산출한다."""
+    payloads = build_payloads(
+        daily=filter_metro(data.daily),
+        lines=data.lines,
+        coords=data.coords.found,
+        missing_coords=data.coords.missing,
+        excluded_stations=sorted(NON_METRO_STATIONS),
+    )
+    return write_payloads(payloads, paths.OUTPUT_DIR)
 
 
 def report(data: NormalizedData, elapsed: float) -> str:
@@ -71,6 +89,11 @@ def main() -> int:
         default=None,
         help="원본 파일 중 앞에서 N개만 처리 (개발용)",
     )
+    parser.add_argument(
+        "--no-export",
+        action="store_true",
+        help="JSON 산출 없이 요약만 출력",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -81,8 +104,18 @@ def main() -> int:
 
     started = time.perf_counter()
     data = build(files)
-    print(report(data, time.perf_counter() - started))
-    return 1 if data.coords.missing else 0
+    summary = report(data, time.perf_counter() - started)
+
+    if not args.no_export:
+        result = export(data)
+        total = sum(result.files.values())
+        lines = [f"  {name}.json {size / 1024:>8,.0f} KB" for name, size in result.files.items()]
+        summary += "\n=== 산출 JSON ===\n" + "\n".join(lines)
+        summary += f"\n  합계          {total / 1024:>8,.0f} KB"
+        summary += f"\n  수록 역 {result.station_count} · 비교 가능 역 {result.compared_count}"
+
+    print(summary)
+    return 0
 
 
 if __name__ == "__main__":
