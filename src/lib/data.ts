@@ -7,7 +7,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { DowProfile, Meta, Station } from "./types";
+import type {
+  DowProfile,
+  DowSeries,
+  Meta,
+  MonthlySeries,
+  Station,
+  WeekdayShift,
+} from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "public", "data");
 
@@ -45,4 +52,16 @@ export function loadLatestDowProfiles(): Record<string, DowProfile> {
     }
   }
   return profiles;
+}
+
+export function loadWeekdayShift(): WeekdayShift[] {
+  return readJson<{ stations: WeekdayShift[] }>("weekday_shift").stations;
+}
+
+export function loadMonthly(): MonthlySeries {
+  return readJson<MonthlySeries>("station_monthly");
+}
+
+export function loadDowSeries(): DowSeries {
+  return readJson<DowSeries>("station_dow");
 }

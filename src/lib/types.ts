@@ -40,3 +40,36 @@ export interface Meta {
 
 /** 지도 패널의 요일 스파크라인에 쓰는 최신 연도 프로파일 (월~일). */
 export type DowProfile = number[];
+
+export type DowSlot = "mon" | "fri" | "sat" | "sun";
+
+/** 2019 상반기 → 2026 상반기 요일지수 변화 (M4). */
+export interface WeekdayShift {
+  id: string;
+  name: string;
+  d_sat: number | null;
+  d_sun: number | null;
+  d_mon: number | null;
+  d_fri: number | null;
+  base_sat: number | null;
+  base_sun: number | null;
+  base_mon: number | null;
+  base_fri: number | null;
+  now_sat: number | null;
+  now_sun: number | null;
+  now_mon: number | null;
+  now_fri: number | null;
+}
+
+/** 역별 월별 통행량. `months`와 각 계열의 길이가 같다. 결측은 null이다. */
+export interface MonthlySeries {
+  months: string[];
+  series: Record<string, (number | null)[]>;
+}
+
+/** 역별 연도별 요일 프로파일. 계열 길이는 `years.length * dow.length`다. */
+export interface DowSeries {
+  years: string[];
+  dow: string[];
+  series: Record<string, (number | null)[]>;
+}
