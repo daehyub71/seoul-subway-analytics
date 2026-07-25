@@ -48,3 +48,17 @@ describe("StationPanel", () => {
     expect(screen.queryByText(/노선 합산/)).toBeNull();
   });
 });
+
+describe("StationPanel 역 상세 링크", () => {
+  it("선택한 역의 상세 페이지로 가는 링크를 제공한다", () => {
+    // F1.5 — 지도에서 역을 고른 뒤 상세로 갈 통로가 패널에만 있다
+    render(<StationPanel station={gangnam} metric={SAT} />);
+    const link = screen.getByRole("link", { name: /역 상세/ });
+    expect(link).toHaveAttribute("href", "/station/gangnam");
+  });
+
+  it("선택된 역이 없으면 링크도 없다", () => {
+    render(<StationPanel station={null} metric={SAT} />);
+    expect(screen.queryByRole("link", { name: /역 상세/ })).toBeNull();
+  });
+});

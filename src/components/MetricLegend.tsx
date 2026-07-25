@@ -69,20 +69,27 @@ export default function MetricLegend({ metric, counts, quartiles }: MetricLegend
 
   return (
     <div>
-      <h3 style={{ margin: "0 0 2px", fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
+      {/* 페이지의 h1 바로 아래 단계다 — 크기는 13px이지만 단계를 건너뛰지 않는다 */}
+      <h2 style={{ margin: "0 0 2px", fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
         {metric.label}
-      </h3>
+      </h2>
       <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--muted)" }}>{metric.sub}</p>
 
-      {/* 발산 5단계 — 맞닿는 마크 사이 2px 서피스 간격 (DESIGN §4.1) */}
-      <div style={{ display: "flex", gap: 2 }}>
-        {DIVERGING.map((color, i) => (
-          <div
-            key={color}
-            title={`${stepRangeLabel(i, bins, digits)} · ${counts[i] ?? 0}개 역`}
-            style={{ flex: 1, height: 12, borderRadius: 2, background: color }}
-          />
-        ))}
+      {/* 발산 5단계 — 맞닿는 마크 사이 2px 서피스 간격 (DESIGN §4.1).
+          구간과 역 개수는 마우스 툴팁(title)에만 두지 않고 보조기술에도 읽히게 한다 (N4) */}
+      <div role="list" style={{ display: "flex", gap: 2 }}>
+        {DIVERGING.map((color, i) => {
+          const stepLabel = `${stepRangeLabel(i, bins, digits)} · ${counts[i] ?? 0}개 역`;
+          return (
+            <div
+              key={color}
+              role="listitem"
+              aria-label={stepLabel}
+              title={stepLabel}
+              style={{ flex: 1, height: 12, borderRadius: 2, background: color }}
+            />
+          );
+        })}
       </div>
 
       {/* 의미 기준 구간 경계 — 각 경계를 단계 사이 간격 위에 놓는다 */}

@@ -12,7 +12,8 @@ import numpy as np
 import pandas as pd
 import statsmodels.formula.api as smf
 
-from pipeline.did.groups import OPENING, Groups
+from pipeline.did.events import UISINSEOL, EventSpec
+from pipeline.did.groups import Groups
 
 REFERENCE_MONTH = -1  # 개통 직전 달을 기준으로 삼는다
 
@@ -32,28 +33,38 @@ class DidEstimate:
     n_observations: int
 
 
-def _relative_month(ym: "pd.Series[Any]") -> "pd.Series[int]":
-    """개통 월을 0으로 하는 상대 월 인덱스."""
-    opening = pd.Period(OPENING, freq="M")
-    result: pd.Series[int] = (ym - opening).apply(lambda x: x.n)
+def _relative_month(ym: "pd.Series[Any]", event: EventSpec) -> "pd.Series[int]":
+    """사후 첫 달을 0으로 하는 상대 월 인덱스."""
+    origin = pd.Period(event.post_from, freq="M")
+    result: pd.Series[int] = (ym - origin).apply(lambda x: x.n)
     return result
 
 
-def regression_frame(panel: pd.DataFrame, treated: list[str], control: list[str]) -> pd.DataFrame:
+def regression_frame(
+    panel: pd.DataFrame,
+    treated: list[str],
+    control: list[str],
+    event: EventSpec = UISINSEOL,
+) -> pd.DataFrame:
     """처치군·대조군만 남기고 회귀에 필요한 변수를 붙인다."""
     frame = panel[panel["station"].isin(treated + control)].copy()
     frame["log_total"] = np.log(frame["total"])
     frame["treated"] = frame["station"].isin(treated).astype(int)
-    frame["rel"] = _relative_month(frame["ym"])
+    frame["rel"] = _relative_month(frame["ym"], event)
     frame["post"] = (frame["rel"] >= 0).astype(int)
     frame["did"] = frame["treated"] * frame["post"]
     frame["ym_key"] = frame["ym"].astype(str)
     return frame
 
 
-def estimate_did(panel: pd.DataFrame, treated: list[str], control: list[str]) -> DidEstimate:
+def estimate_did(
+    panel: pd.DataFrame,
+    treated: list[str],
+    control: list[str],
+    event: EventSpec = UISINSEOL,
+) -> DidEstimate:
     """이중차분 처치효과를 추정한다."""
-    frame = regression_frame(panel, treated, control)
+    frame = regression_frame(panel, treated, control, event)
     model = smf.ols("log_total ~ did + C(station) + C(ym_key)", data=frame)
     fit = model.fit(cov_type="cluster", cov_kwds={"groups": frame["station"]})
 
@@ -74,14 +85,17 @@ def estimate_did(panel: pd.DataFrame, treated: list[str], control: list[str]) ->
 
 
 def estimate_did_trend_adjusted(
-    panel: pd.DataFrame, treated: list[str], control: list[str]
+    panel: pd.DataFrame,
+    treated: list[str],
+    control: list[str],
+    event: EventSpec = UISINSEOL,
 ) -> DidEstimate:
     """사전 추세를 함께 추정해 보정한 처치효과.
 
     병행추세 가정이 기각될 때 쓰는 보완 추정이다. 처치군 고유의 선형 추세를
     모형에 넣어, 개통 시점의 수준 변화만 처치효과로 남긴다.
     """
-    frame = regression_frame(panel, treated, control)
+    frame = regression_frame(panel, treated, control, event)
     frame["treated_trend"] = frame["treated"] * frame["rel"]
     fit = smf.ols(
         "log_total ~ did + treated_trend + C(station) + C(ym_key)", data=frame
@@ -102,9 +116,14 @@ def estimate_did_trend_adjusted(
     )
 
 
-def parallel_trend(panel: pd.DataFrame, treated: list[str], control: list[str]) -> dict[str, float]:
+def parallel_trend(
+    panel: pd.DataFrame,
+    treated: list[str],
+    control: list[str],
+    event: EventSpec = UISINSEOL,
+) -> dict[str, float]:
     """사전기간에서 처치군과 대조군의 추세가 평행한지 검정한다 (F3.2)."""
-    frame = regression_frame(panel, treated, control)
+    frame = regression_frame(panel, treated, control, event)
     pre = frame[frame["rel"] < 0].copy()
     pre["treated_trend"] = pre["treated"] * pre["rel"]
 
@@ -119,9 +138,14 @@ def parallel_trend(panel: pd.DataFrame, treated: list[str], control: list[str]) 
     }
 
 
-def event_study(panel: pd.DataFrame, treated: list[str], control: list[str]) -> pd.DataFrame:
+def event_study(
+    panel: pd.DataFrame,
+    treated: list[str],
+    control: list[str],
+    event: EventSpec = UISINSEOL,
+) -> pd.DataFrame:
     """상대 월별 처치효과 계수와 95% 신뢰구간 (F3.3)."""
-    frame = regression_frame(panel, treated, control)
+    frame = regression_frame(panel, treated, control, event)
     periods = sorted(p for p in frame["rel"].unique() if p != REFERENCE_MONTH)
 
     columns = {}
@@ -149,7 +173,9 @@ def event_study(panel: pd.DataFrame, treated: list[str], control: list[str]) -> 
     return pd.DataFrame(rows).sort_values("rel", ignore_index=True)
 
 
-def group_index(panel: pd.DataFrame, groups: Groups) -> pd.DataFrame:
+def group_index(
+    panel: pd.DataFrame, groups: Groups, event: EventSpec = UISINSEOL
+) -> pd.DataFrame:
     """그룹별 월별 평균 log 통행량을 사전기간 평균으로 정규화한 지수 (F3.1)."""
     members = {
         "treated": groups.treated,
@@ -158,7 +184,7 @@ def group_index(panel: pd.DataFrame, groups: Groups) -> pd.DataFrame:
     }
     frame = panel.copy()
     frame["log_total"] = np.log(frame["total"])
-    frame["rel"] = _relative_month(frame["ym"])
+    frame["rel"] = _relative_month(frame["ym"], event)
 
     series = {}
     for name, stations in members.items():
@@ -168,7 +194,6 @@ def group_index(panel: pd.DataFrame, groups: Groups) -> pd.DataFrame:
         series[name] = (monthly - baseline) * 100
 
     result = pd.DataFrame(series).reset_index()
-    result["ym"] = [
-        str(pd.Period(OPENING, freq="M") + int(r)) for r in result["rel"]
-    ]
+    origin = pd.Period(event.post_from, freq="M")
+    result["ym"] = [str(origin + int(r)) for r in result["rel"]]
     return result

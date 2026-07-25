@@ -196,8 +196,10 @@ export default function WeekdayView({
       </CaveatBanner>
 
       {/* 필터 한 줄 — 히스토그램과 순위표를 함께 움직인다. 차트 카드 안에 넣지 않는다 */}
+      {/* 누름 상태 버튼 묶음이다. radiogroup으로 알리면 ←→ 키로 옮겨 다닐 수 있어야 하는데
+          여기는 버튼 하나하나가 탭 정지점이므로 RankTable과 같은 group + aria-pressed로 쓴다 */}
       <div
-        role="radiogroup"
+        role="group"
         aria-label="요일 선택"
         style={{
           display: "flex",
@@ -214,8 +216,8 @@ export default function WeekdayView({
             <button
               key={item.slot}
               type="button"
-              role="radio"
-              aria-checked={active}
+              aria-pressed={active}
+              aria-label={item.label}
               onClick={() => setSlot(item.slot)}
               style={{
                 ...SLOT_BUTTON,

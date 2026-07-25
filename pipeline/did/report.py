@@ -18,12 +18,9 @@ from pipeline.did.estimate import (
     group_index,
     parallel_trend,
 )
+from pipeline.did.events import EVENTS, UISINSEOL, EventSpec
 from pipeline.did.groups import (
     DEFAULT_TREAT_RADIUS_KM,
-    NEW_STATIONS,
-    OPENING,
-    WINDOW_END,
-    WINDOW_START,
     monthly_panel,
     select_groups,
 )
@@ -47,18 +44,19 @@ def _estimate_dict(estimate: DidEstimate) -> dict[str, Any]:
 def build_did_payload(
     daily: pd.DataFrame,
     coords: dict[str, tuple[float, float]],
+    event: EventSpec = UISINSEOL,
 ) -> dict[str, Any]:
-    """우이신설선 개통 효과 payload."""
-    panel = monthly_panel(daily)
-    groups = select_groups(panel, coords, DEFAULT_TREAT_RADIUS_KM)
+    """한 개통 사건의 효과 payload."""
+    panel = monthly_panel(daily, event)
+    groups = select_groups(panel, coords, DEFAULT_TREAT_RADIUS_KM, event)
 
-    primary = estimate_did(panel, groups.treated, groups.control)
-    adjusted = estimate_did_trend_adjusted(panel, groups.treated, groups.control)
-    transfer = estimate_did(panel, groups.transfer, groups.control)
-    trend = parallel_trend(panel, groups.treated, groups.control)
+    primary = estimate_did(panel, groups.treated, groups.control, event)
+    adjusted = estimate_did_trend_adjusted(panel, groups.treated, groups.control, event)
+    transfer = estimate_did(panel, groups.transfer, groups.control, event)
+    trend = parallel_trend(panel, groups.treated, groups.control, event)
 
-    study = event_study(panel, groups.treated, groups.control)
-    opening_period = pd.Period(OPENING, freq="M")
+    study = event_study(panel, groups.treated, groups.control, event)
+    opening_period = pd.Period(event.post_from, freq="M")
     study_rows = [
         {
             "rel": int(row["rel"]),
@@ -70,7 +68,7 @@ def build_did_payload(
         for _, row in study.iterrows()
     ]
 
-    index = group_index(panel, groups)
+    index = group_index(panel, groups, event)
     index_rows = [
         {
             "rel": int(row["rel"]),
@@ -84,10 +82,10 @@ def build_did_payload(
 
     sensitivity = []
     for radius in SENSITIVITY_RADII:
-        alt = select_groups(panel, coords, radius)
-        plain = estimate_did(panel, alt.treated, alt.control)
-        adj = estimate_did_trend_adjusted(panel, alt.treated, alt.control)
-        alt_trend = parallel_trend(panel, alt.treated, alt.control)
+        alt = select_groups(panel, coords, radius, event)
+        plain = estimate_did(panel, alt.treated, alt.control, event)
+        adj = estimate_did_trend_adjusted(panel, alt.treated, alt.control, event)
+        alt_trend = parallel_trend(panel, alt.treated, alt.control, event)
         sensitivity.append(
             {
                 "radius_km": radius,
@@ -104,10 +102,16 @@ def build_did_payload(
     return {
         "schema_version": schema.SCHEMA_VERSION,
         "event": {
-            "line": "우이신설선",
-            "opening": OPENING.isoformat(),
-            "window": {"from": WINDOW_START.isoformat(), "to": WINDOW_END.isoformat()},
-            "new_stations": NEW_STATIONS,
+            "key": event.key,
+            "line": event.line,
+            "opening": event.opening.isoformat(),
+            "window": {
+                "from": event.window_start.isoformat(),
+                "to": event.window_end.isoformat(),
+            },
+            "post_from": event.post_from,
+            "new_stations": list(event.new_stations),
+            "is_primary": event.key == UISINSEOL.key,
         },
         "groups": {
             "radius_km": groups.radius_km,
@@ -130,10 +134,13 @@ def build_did_payload(
         "event_study": study_rows,
         "group_index": index_rows,
         "sensitivity": sensitivity,
-        "caveats": [
-            "처치군이 3개 역뿐이라 통계적 검정력이 제한적이다.",
-            "병행추세 가정이 기각된다 — 처치군은 개통 전부터 대조군 대비 완만히 하락하고 있었다.",
-            "추정치가 반경 설정에 민감하다. 기본 추정과 추세 보정 추정을 함께 봐야 한다.",
-            "이 결론은 우이신설선 사례에 한정되며 다른 노선으로 일반화할 수 없다.",
-        ],
+        "caveats": list(event.caveats),
     }
+
+
+def build_all_did_payloads(
+    daily: pd.DataFrame,
+    coords: dict[str, tuple[float, float]],
+) -> dict[str, dict[str, Any]]:
+    """모든 개통 사건의 payload를 `did_{key}` 이름으로 만든다."""
+    return {f"did_{event.key}": build_did_payload(daily, coords, event) for event in EVENTS}

@@ -200,6 +200,19 @@ export default function TableView({
         {/* 표 본문만 스크롤한다 — 페이지 본문이 가로로 밀리지 않게 한다 */}
         <div style={{ overflow: "auto", flex: 1 }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <caption
+              style={{
+                captionSide: "top",
+                textAlign: "left",
+                padding: "8px 12px 4px",
+                fontSize: 12,
+                color: "var(--muted)",
+              }}
+            >
+              지도에 표시 중인 {formatCount(rows.length)}개 역 · 역명을 누르면 그 역이
+              지도에서 선택되고 이 표는 닫힌다. 관측이 없는 값은 0이 아니라 줄표({DASH})로
+              표시한다.
+            </caption>
             <thead>
               <tr>
                 {columns.map((column) => {

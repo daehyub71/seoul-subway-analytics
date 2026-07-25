@@ -95,6 +95,9 @@ export default function MapExplorer({ stations, profiles }: MapExplorerProps) {
   return (
     <>
       <AppHeader current="map" query={query} onQueryChange={setQuery} />
+      {/* 지도가 화면을 채우므로 제목을 그리지는 않지만, 제목 단계가 h2에서 시작하지
+          않도록 h1을 둔다 (DESIGN §6 시맨틱) */}
+      <h1 className="visually-hidden">기능 지도 — 요일 프로파일로 본 서울</h1>
       <div className="explorer">
         <div className="explorer-map">
           <StationMap
@@ -155,7 +158,11 @@ export default function MapExplorer({ stations, profiles }: MapExplorerProps) {
                 ))}
               </select>
             </Field>
-            <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            {/* 필터 결과는 페이지 이동 없이 바뀌므로 소리로도 알린다 */}
+            <p
+              aria-live="polite"
+              style={{ margin: "12px 0 0", fontSize: 12, color: "var(--muted)" }}
+            >
               {formatCount(visible.length)}개 역 표시 중
               {hidden > 0 ? ` · 필터로 ${formatCount(hidden)}개 제외` : ""}
             </p>
@@ -163,11 +170,14 @@ export default function MapExplorer({ stations, profiles }: MapExplorerProps) {
 
           <section className="explorer-section">
             <h2 className="explorer-heading">선택한 역</h2>
-            <StationPanel
-              station={selected}
-              metric={metric}
-              profile={selected ? profiles[selected.id] : undefined}
-            />
+            {/* 마커를 고르면 페이지 이동 없이 이 자리만 바뀐다 — 바뀐 내용을 읽어준다 */}
+            <div aria-live="polite">
+              <StationPanel
+                station={selected}
+                metric={metric}
+                profile={selected ? profiles[selected.id] : undefined}
+              />
+            </div>
           </section>
         </aside>
       </div>

@@ -103,7 +103,8 @@ export default function AboutPage() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100dvh" }}>
-      <AppHeader current="map" />
+      {/* `/about`은 헤더 메뉴에 없는 화면이므로 어떤 링크도 현재 페이지가 아니다 */}
+      <AppHeader />
 
       <main
         style={{

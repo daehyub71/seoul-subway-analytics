@@ -53,11 +53,14 @@ export default function Sparkline({ values, label }: SparklineProps) {
     return Number.isFinite(v) ? Math.max(0, v) : 0;
   });
   const max = Math.max(...series);
-  const title = label ?? "요일 프로파일";
+  const caption = label ?? "요일 프로파일";
+  // 접근성 이름에 값을 함께 싣는다. 이 스파크라인은 좁은 패널에 있어 표 쌍둥이를
+  // 붙일 자리가 없고, 값에 이르는 다른 경로는 아래의 '역 상세' 링크뿐이다.
+  const title = `${caption} — ${DOW.map((d, i) => `${d} ${series[i].toLocaleString("en-US")}`).join(", ")}`;
 
   return (
     <figure style={{ margin: 0, maxWidth: WIDTH }}>
-      {label ? <figcaption style={captionStyle}>{label}</figcaption> : null}
+      {label ? <figcaption style={captionStyle}>{caption}</figcaption> : null}
       <svg
         role="img"
         aria-label={title}

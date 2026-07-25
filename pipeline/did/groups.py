@@ -10,23 +10,19 @@
   받는 쪽이므로 처치군과 분리해 따로 본다.
 """
 
-import datetime as dt
 import math
 from dataclasses import dataclass
 
 import pandas as pd
 
-OPENING = dt.date(2017, 9, 2)
-WINDOW_START = dt.date(2015, 1, 1)
-WINDOW_END = dt.date(2019, 12, 31)
+from pipeline.did.events import UISINSEOL, EventSpec
 
-# 순수 신설역 (개통과 함께 처음 생긴 역)
-NEW_STATIONS = [
-    "북한산우이", "솔밭공원", "4.19민주묘지", "가오리", "화계",
-    "삼양", "삼양사거리", "솔샘", "북한산보국문", "정릉",
-]
-# 기존 노선과 만나는 접점역
-TRANSFER_STATIONS = ["성신여대입구", "보문", "신설동"]
+# 하위 호환 — 우이신설선이 주 분석 사건이다
+OPENING = UISINSEOL.opening
+WINDOW_START = UISINSEOL.window_start
+WINDOW_END = UISINSEOL.window_end
+NEW_STATIONS = list(UISINSEOL.new_stations)
+TRANSFER_STATIONS = list(UISINSEOL.transfer_stations)
 
 DEFAULT_TREAT_RADIUS_KM = 1.2
 CONTROL_MIN_DISTANCE_KM = 4.0
@@ -55,20 +51,20 @@ def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return EARTH_RADIUS_KM * 2 * math.asin(math.sqrt(inner))
 
 
-def window(daily: pd.DataFrame) -> pd.DataFrame:
-    """분석 구간(2015-01 ~ 2019-12)으로 자른다."""
+def window(daily: pd.DataFrame, event: EventSpec = UISINSEOL) -> pd.DataFrame:
+    """사건의 분석 구간으로 자른다."""
     dates = daily["date"].dt.date
-    inside = (dates >= WINDOW_START) & (dates <= WINDOW_END)
+    inside = (dates >= event.window_start) & (dates <= event.window_end)
     result: pd.DataFrame = daily[inside].reset_index(drop=True)
     return result
 
 
-def monthly_panel(daily: pd.DataFrame) -> pd.DataFrame:
+def monthly_panel(daily: pd.DataFrame, event: EventSpec = UISINSEOL) -> pd.DataFrame:
     """역 × 연월 통행량 패널. 전 기간 관측이 있는 역만 남긴다.
 
     개통으로 새로 생긴 역을 0으로 채우지 않기 위해, 60개월이 모두 관측된 역만 쓴다.
     """
-    monthly = window(daily).assign(ym=lambda d: d["date"].dt.to_period("M"))
+    monthly = window(daily, event).assign(ym=lambda d: d["date"].dt.to_period("M"))
     panel = monthly.groupby(["station", "ym"], as_index=False)["total"].sum()
     counts = panel.groupby("station")["ym"].nunique()
     full = counts[counts == counts.max()].index
@@ -80,13 +76,14 @@ def select_groups(
     panel: pd.DataFrame,
     coords: dict[str, tuple[float, float]],
     radius_km: float = DEFAULT_TREAT_RADIUS_KM,
+    event: EventSpec = UISINSEOL,
 ) -> Groups:
     """반경 기준으로 처치군을, 규모 매칭으로 대조군을 고른다."""
-    new_points = [coords[s] for s in NEW_STATIONS if s in coords]
+    new_points = [coords[s] for s in event.new_stations if s in coords]
     if not new_points:
         raise ValueError("신설역 좌표를 찾지 못했다")
 
-    excluded = set(NEW_STATIONS) | set(TRANSFER_STATIONS)
+    excluded = set(event.new_stations) | set(event.transfer_stations)
     candidates = [s for s in panel["station"].unique() if s not in excluded and s in coords]
     distances = {s: min(haversine_km(coords[s], p) for p in new_points) for s in candidates}
 
@@ -94,7 +91,7 @@ def select_groups(
     if not treated:
         raise ValueError(f"반경 {radius_km}km 안에 기존역이 없다")
 
-    pre = panel[panel["ym"].dt.to_timestamp().dt.date < OPENING]
+    pre = panel[panel["ym"].astype(str) < event.post_from]
     pre_mean = pre.groupby("station")["total"].mean()
 
     sizes = sorted(pre_mean[s] for s in treated)
@@ -106,7 +103,7 @@ def select_groups(
         if distances[s] >= CONTROL_MIN_DISTANCE_KM and low <= pre_mean.get(s, 0) <= high
     )
 
-    transfer = sorted(s for s in TRANSFER_STATIONS if s in set(panel["station"]))
+    transfer = sorted(s for s in event.transfer_stations if s in set(panel["station"]))
     return Groups(
         treated=treated,
         control=control,

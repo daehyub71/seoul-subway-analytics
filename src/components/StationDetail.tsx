@@ -184,7 +184,9 @@ export default function StationDetail({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+          // min()이 없으면 좁은 화면(≈350px 미만)에서 320px 트랙이 뷰포트를 넘겨
+          // 페이지 본문이 가로로 밀린다 (WeekdayView와 같은 방식)
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))",
           gap: 24,
         }}
       >

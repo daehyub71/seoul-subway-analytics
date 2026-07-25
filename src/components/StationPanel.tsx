@@ -7,6 +7,7 @@
  * (DESIGN §4.1 — 계열 색을 글자에 입히지 않는다). 환승역은 노선 합산 기준임을 명시한다 (F4.5).
  */
 
+import Link from "next/link";
 import type { CSSProperties } from "react";
 import { colorOf, type MetricDef } from "@/lib/metrics";
 import { formatCount, formatIndex } from "@/lib/format";
@@ -164,6 +165,25 @@ export default function StationPanel({ station, metric, profile }: StationPanelP
       ) : null}
 
       {isTransfer ? <p style={noteStyle}>환승역 — 노선 합산 기준</p> : null}
+
+      <Link href={`/station/${station.id}`} style={detailLinkStyle}>
+        역 상세 →
+      </Link>
     </div>
   );
 }
+
+/** 선택한 역에서 상세 페이지로 가는 유일한 통로다 (F1.5). */
+const detailLinkStyle: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  height: 30,
+  marginTop: 14,
+  padding: "0 10px",
+  fontSize: 13,
+  color: "var(--ink)",
+  background: "var(--surface)",
+  border: "1px solid var(--border)",
+  borderRadius: 6,
+  textDecoration: "none",
+};

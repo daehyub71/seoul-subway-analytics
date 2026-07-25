@@ -63,7 +63,8 @@ export default async function StationPage({ params }: StationPageProps) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100dvh" }}>
-      <AppHeader current="map" />
+      {/* 역 상세는 헤더 메뉴에 없는 목적지다 — 현재 페이지로 표시할 링크가 없다 (DESIGN §1.2) */}
+      <AppHeader />
 
       <main
         style={{

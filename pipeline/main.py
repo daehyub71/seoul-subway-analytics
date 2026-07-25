@@ -16,7 +16,7 @@ import pandas as pd
 
 from pipeline import paths
 from pipeline.aggregate import aggregate_station_daily, station_lines, weekday_daily_mean
-from pipeline.did.report import build_did_payload
+from pipeline.did.report import build_all_did_payloads
 from pipeline.export import ExportResult, build_payloads, write_payloads
 from pipeline.io.coords import CoordJoin, join_coords
 from pipeline.io.loader import load_card_data
@@ -61,7 +61,7 @@ def export(data: NormalizedData) -> ExportResult:
         missing_coords=data.coords.missing,
         excluded_stations=sorted(NON_METRO_STATIONS),
     )
-    payloads["did_uisinseol"] = build_did_payload(metro, data.coords.found)
+    payloads.update(build_all_did_payloads(metro, data.coords.found))
     return write_payloads(payloads, paths.OUTPUT_DIR)
 
 
