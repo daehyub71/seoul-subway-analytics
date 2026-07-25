@@ -1,0 +1,713 @@
+<title>기능 지도 시안 — 서울 지하철 분석</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --ink: #0b0b0b;
+    --ink2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11, 11, 11, 0.10);
+    --hover: rgba(11, 11, 11, 0.045);
+    --c1: #b83232;
+    --c2: #e88b8a;
+    --c3: #e1e0d9;
+    --c3alt: #898781;
+    --c4: #86b6ef;
+    --c5: #1c5cab;
+    --basemap: #f1efea;
+    --basegrid: #e6e3dc;
+    --baseline-net: #dedbd2;
+    --warn: #fab219;
+    --ring: #fcfcfb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --ink: #ffffff;
+      --ink2: #c3c2b7;
+      --muted: #898781;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255, 255, 255, 0.10);
+      --hover: rgba(255, 255, 255, 0.06);
+      --c1: #e88b8a;
+      --c2: #9c2b2b;
+      --c3: #383835;
+      --c3alt: #898781;
+      --c4: #184f95;
+      --c5: #6da7ec;
+      --basemap: #141413;
+      --basegrid: #1f1f1d;
+      --baseline-net: #2a2a27;
+      --ring: #1a1a19;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --hover: rgba(255, 255, 255, 0.06);
+    --c1: #e88b8a;
+    --c2: #9c2b2b;
+    --c3: #383835;
+    --c3alt: #898781;
+    --c4: #184f95;
+    --c5: #6da7ec;
+    --basemap: #141413;
+    --basegrid: #1f1f1d;
+    --baseline-net: #2a2a27;
+    --ring: #1a1a19;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo",
+                 "Malgun Gothic", sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .banner {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink2);
+  }
+  .banner .dot {
+    flex: none;
+    width: 8px; height: 8px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--warn);
+  }
+  .banner b { color: var(--ink); font-weight: 600; }
+
+  header.app {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    height: 56px;
+    padding: 0 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+  nav.app { display: flex; gap: 4px; height: 100%; }
+  nav.app a {
+    display: flex; align-items: center;
+    padding: 0 12px;
+    font-size: 14px;
+    color: var(--ink2);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+  }
+  nav.app a:hover { color: var(--ink); background: var(--hover); }
+  nav.app a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+  .search { margin-left: auto; position: relative; }
+  .search input {
+    width: 190px; height: 32px;
+    padding: 0 10px;
+    font: inherit; font-size: 13px;
+    color: var(--ink);
+    background: var(--page);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .search input:focus-visible { outline: 2px solid var(--c5); outline-offset: 1px; }
+
+  .shell { display: flex; height: calc(100vh - 56px); min-height: 560px; }
+  @supports (height: 100dvh) { .shell { height: calc(100dvh - 56px); } }
+
+  .mapwrap { position: relative; flex: 1; min-width: 0; background: var(--basemap); overflow: hidden; }
+  svg.map { display: block; width: 100%; height: 100%; }
+  .st { cursor: pointer; }
+  .st circle.hit { fill: transparent; stroke: none; }
+  .st circle.dot { stroke: var(--ring); stroke-width: 2; }
+  .st.sel circle.dot { stroke: var(--ink); stroke-width: 2.5; }
+  .lbl { font-size: 11px; fill: var(--ink2); paint-order: stroke; stroke: var(--basemap); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+
+  .legend {
+    position: absolute; left: 16px; bottom: 16px;
+    min-width: 268px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .legend h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+  .legend .sub { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  .ramp { display: flex; gap: 2px; }
+  .ramp div { flex: 1; height: 12px; border-radius: 2px; }
+  .ticks {
+    display: flex; justify-content: space-between;
+    margin-top: 5px;
+    font-size: 11px; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .legend .poles { display: flex; justify-content: space-between; margin-top: 2px; font-size: 11px; color: var(--ink2); }
+  .sizekey { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  .sizekey svg { display: block; }
+
+  .tablebtn { position: absolute; right: 16px; bottom: 16px; }
+
+  aside {
+    width: 320px; flex: none;
+    padding: 18px 18px 28px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+  }
+  aside h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  aside section + section { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--border); }
+
+  .radio { display: block; padding: 6px 8px; margin: 0 -8px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+  .radio:hover { background: var(--hover); }
+  .radio input { margin: 0 8px 0 0; accent-color: var(--c5); vertical-align: -2px; }
+  .radio .note { display: block; margin: 2px 0 0 24px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .radio .warnmark { color: var(--ink2); font-weight: 600; }
+
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .field label { font-size: 13px; color: var(--ink2); }
+  select, .btn {
+    height: 30px;
+    padding: 0 8px;
+    font: inherit; font-size: 13px;
+    color: var(--ink);
+    background: var(--page);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  select { max-width: 168px; }
+  .btn:hover { background: var(--hover); }
+  select:focus-visible, .btn:focus-visible, .radio input:focus-visible { outline: 2px solid var(--c5); outline-offset: 1px; }
+
+  .card { padding: 14px; background: var(--page); border: 1px solid var(--border); border-radius: 8px; }
+  .card .name { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+  .card .lines { margin-top: 2px; font-size: 13px; color: var(--ink2); }
+  .card .chip {
+    display: inline-block; margin-top: 8px;
+    padding: 2px 9px;
+    font-size: 12px; font-weight: 600;
+    border-radius: 999px;
+    color: var(--ink);
+    border: 1px solid var(--border);
+  }
+  .kv { display: flex; gap: 18px; margin-top: 12px; }
+  .kv > div { min-width: 0; }
+  .kv .k { font-size: 11px; color: var(--muted); }
+  .kv .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 40px; margin-top: 14px; }
+  .spark i { flex: 1; background: var(--c5); border-radius: 2px 2px 0 0; opacity: 0.85; }
+  .spark i.we { background: var(--muted); }
+  .sparkx { display: flex; gap: 3px; margin-top: 4px; font-size: 10px; color: var(--muted); }
+  .sparkx span { flex: 1; text-align: center; }
+  .empty { font-size: 13px; color: var(--muted); }
+
+  .review { background: var(--page); border: 1px dashed var(--axis); border-radius: 8px; padding: 12px 14px; }
+  .review h2 { margin-bottom: 2px; }
+  .review p.hint { margin: 0 0 10px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+  .seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; }
+  .seg button {
+    flex: 1;
+    height: 26px;
+    font: inherit; font-size: 12px;
+    color: var(--ink2);
+    background: transparent; border: 0; border-radius: 5px;
+    cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--page); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+  .review .row + .row { margin-top: 12px; }
+  .review .rowlbl { font-size: 12px; color: var(--ink2); margin-bottom: 5px; }
+
+  dialog.tableview {
+    width: min(880px, 92vw);
+    max-height: 82vh;
+    padding: 0;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  dialog.tableview::backdrop { background: rgba(0, 0, 0, 0.42); }
+  .tvhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  .tvhead h2 { margin: 0; font-size: 16px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .tvbody { overflow: auto; max-height: calc(82vh - 62px); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    position: sticky; top: 0;
+    padding: 9px 14px;
+    text-align: left;
+    font-weight: 600;
+    color: var(--ink2);
+    background: var(--surface);
+    border-bottom: 1px solid var(--axis);
+    white-space: nowrap;
+  }
+  tbody td { padding: 8px 14px; border-bottom: 1px solid var(--grid); }
+  tbody tr:hover { background: var(--hover); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; vertical-align: 0; }
+
+  .tip {
+    position: fixed;
+    z-index: 40;
+    max-width: 230px;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 90ms linear;
+  }
+  .tip.on { opacity: 1; }
+  .tip b { font-weight: 600; }
+  .tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--ink2); }
+  .tip .r span:last-child { font-variant-numeric: tabular-nums; color: var(--ink); }
+
+  footer.app { padding: 14px 20px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--surface); }
+
+  @media (max-width: 1023px) {
+    .shell { flex-direction: column; height: auto; }
+    .mapwrap { height: 58vh; }
+    aside { width: auto; border-left: 0; border-top: 1px solid var(--border); }
+    .legend { min-width: 0; left: 12px; right: 12px; bottom: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+
+<div class="banner">
+  <span class="dot" aria-hidden="true"></span>
+  <span><b>디자인 시안</b> — DESIGN.md의 검토용 목업입니다. 지도·수치는 2026년 1~6월 실제 승하차 데이터(408개 역)로 렌더링했으며,
+  배경은 실제 지도 타일이 아니라 밝은 베이스맵을 근사한 것입니다. 우측 하단 <b>검토용 컨트롤</b>이 미결정 항목(D-3·D-8·U1)을 비교하는 장치입니다.</span>
+</div>
+
+<header class="app">
+  <span class="brand">서울 지하철 분석</span>
+  <nav class="app">
+    <a href="#" aria-current="page">기능 지도</a>
+    <a href="#">요일 리듬</a>
+    <a href="#">개통 효과</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="역 검색" aria-label="역 검색" autocomplete="off">
+  </div>
+</header>
+
+<div class="shell">
+  <div class="mapwrap">
+    <svg class="map" id="map" role="img" aria-label="서울 지하철 역별 지표 지도"></svg>
+    <div class="legend">
+      <h3 id="lgTitle">토요일지수</h3>
+      <p class="sub" id="lgSub">토요일 통행량 ÷ 평일 평균</p>
+      <div class="ramp" id="lgRamp"></div>
+      <div class="ticks" id="lgTicks"></div>
+      <div class="poles"><span id="lgLo">업무·산업</span><span id="lgHi">여가·상권</span></div>
+      <div class="sizekey">
+        <svg width="66" height="20" aria-hidden="true">
+          <circle cx="6" cy="14" r="3" fill="var(--muted)"></circle>
+          <circle cx="24" cy="12" r="6" fill="var(--muted)"></circle>
+          <circle cx="50" cy="10" r="9" fill="var(--muted)"></circle>
+        </svg>
+        <span>원 크기 = 일평균 통행량</span>
+      </div>
+    </div>
+    <button class="btn tablebtn" id="openTable">표로 보기</button>
+  </div>
+
+  <aside>
+    <section>
+      <h2>지표</h2>
+      <div id="metrics"></div>
+    </section>
+
+    <section>
+      <h2>필터</h2>
+      <div class="field">
+        <label for="fLine">노선</label>
+        <select id="fLine"></select>
+      </div>
+      <div class="field">
+        <label for="fType">역 유형</label>
+        <select id="fType"></select>
+      </div>
+      <div class="field">
+        <label for="fSize">최소 규모</label>
+        <select id="fSize">
+          <option value="5000">일평균 5,000명</option>
+          <option value="20000">일평균 20,000명</option>
+          <option value="50000">일평균 50,000명</option>
+        </select>
+      </div>
+      <p class="empty" id="fCount" style="margin:12px 0 0"></p>
+    </section>
+
+    <section>
+      <h2>선택한 역</h2>
+      <div id="panel"><p class="empty">지도에서 역을 선택하세요.</p></div>
+    </section>
+
+    <section class="review">
+      <h2>검토용 컨트롤</h2>
+      <p class="hint">시안 결정을 위한 임시 장치입니다. 실제 제품에는 넣지 않습니다.</p>
+
+      <div class="row">
+        <div class="rowlbl">D-3 · 중립 단계 색</div>
+        <div class="seg" role="group" aria-label="중립 단계 색">
+          <button type="button" data-neutral="soft" aria-pressed="true">연한 회색</button>
+          <button type="button" data-neutral="strong" aria-pressed="false">뚜렷한 회색</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="rowlbl">D-8 · 배경 타일</div>
+        <div class="seg" role="group" aria-label="배경 타일">
+          <button type="button" data-base="warm" aria-pressed="true">베이지</button>
+          <button type="button" data-base="gray" aria-pressed="false">회색</button>
+          <button type="button" data-base="none" aria-pressed="false">없음</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="rowlbl">U1 · 구간 경계</div>
+        <div class="seg" role="group" aria-label="구간 경계 방식">
+          <button type="button" data-bin="semantic" aria-pressed="true">의미 기준</button>
+          <button type="button" data-bin="quantile" aria-pressed="false">분포 기준</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<footer class="app">
+  데이터: 서울열린데이터광장 지하철 역별 일별 승하차 인원 · 기간 2026-01 ~ 2026-06 ·
+  환승역은 노선 합산 · 요일값은 중앙값 기준 · 일평균 5,000명 미만 및 수도권 외곽 역 제외
+</footer>
+
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<dialog class="tableview" id="tableview">
+  <div class="tvhead">
+    <h2>표로 보기</h2>
+    <button class="btn" id="closeTable">닫기</button>
+  </div>
+  <div class="tvbody"><table id="tv"></table></div>
+</dialog>
+
+<script>
+const DATA = {"stations":[{"n":"서울역","l":["1호선","4호선","경부선","경의선","공항철도 1호선"],"lat":37.557231,"lng":126.97103,"sat":0.888,"sun":0.725,"fri":1.119,"v":257041,"t":"도심혼합형","tier":2,"dow":[248187,246125,250171,258960,281761,228287,186426]},{"n":"잠실","l":["2호선","8호선"],"lat":37.513262,"lng":127.100159,"sat":1.012,"sun":0.748,"fri":1.096,"v":210129,"t":"도심혼합형","tier":2,"dow":[197346,206484,206270,212205,228343,212682,157193]},{"n":"홍대입구","l":["2호선","경의선","공항철도 1호선"],"lat":37.557641,"lng":126.926683,"sat":1.308,"sun":0.994,"fri":1.189,"v":184822,"t":"상권형","tier":3,"dow":[175489,176196,176284,183605,212536,241730,183758]},{"n":"강남","l":["2호선"],"lat":37.49799,"lng":127.027912,"sat":0.722,"sun":0.419,"fri":1.061,"v":182712,"t":"주거형","tier":1,"dow":[176592,181221,179987,183220,192544,131845,76533]},{"n":"고속터미널","l":["3호선","7호선","9호선"],"lat":37.504891,"lng":127.004916,"sat":1.213,"sun":0.976,"fri":1.239,"v":170053,"t":"상권형","tier":3,"dow":[158374,160478,161767,167458,202188,206315,165930]},{"n":"선릉","l":["2호선","분당선"],"lat":37.504286,"lng":127.048203,"sat":0.441,"sun":0.245,"fri":0.986,"v":163799,"t":"업무·산업형","tier":0,"dow":[161036,164859,164798,165577,162725,72280,40190]},{"n":"사당","l":["2호선","4호선"],"lat":37.476955,"lng":126.981651,"sat":0.93,"sun":0.649,"fri":1.086,"v":151044,"t":"도심혼합형","tier":2,"dow":[140697,147968,150181,153071,163304,140397,98028]},{"n":"가산디지털단지","l":["7호선","경부선"],"lat":37.480338,"lng":126.882656,"sat":0.32,"sun":0.229,"fri":0.976,"v":146924,"t":"업무·산업형","tier":0,"dow":[147098,147645,147970,147648,144261,46956,33594]},{"n":"여의도","l":["5호선","9호선"],"lat":37.521747,"lng":126.924357,"sat":0.453,"sun":0.324,"fri":1.001,"v":141138,"t":"업무·산업형","tier":0,"dow":[137041,141642,142074,142665,142269,63991,45670]},{"n":"구로디지털단지","l":["2호선"],"lat":37.485266,"lng":126.901401,"sat":0.619,"sun":0.437,"fri":1.02,"v":130650,"t":"주거형","tier":1,"dow":[127738,130277,131535,130388,133315,80808,57037]},{"n":"신림","l":["2호선","신림선"],"lat":37.484201,"lng":126.929715,"sat":0.834,"sun":0.645,"fri":1.037,"v":126484,"t":"주거형","tier":1,"dow":[122104,124749,127316,127175,131079,105425,81573]},{"n":"역삼","l":["2호선"],"lat":37.500622,"lng":127.036456,"sat":0.352,"sun":0.229,"fri":0.952,"v":126118,"t":"업무·산업형","tier":0,"dow":[124349,127937,128185,128166,121956,44435,28942]},{"n":"시청","l":["1호선","2호선"],"lat":37.565715,"lng":126.977088,"sat":0.54,"sun":0.359,"fri":0.997,"v":124241,"t":"업무·산업형","tier":0,"dow":[117432,125677,125624,126772,125703,67151,44644]},{"n":"삼성","l":["2호선"],"lat":37.508844,"lng":127.06316,"sat":0.579,"sun":0.447,"fri":1.029,"v":122488,"t":"주거형","tier":1,"dow":[113851,119380,123093,128803,127313,70875,54769]},{"n":"성수","l":["2호선"],"lat":37.544581,"lng":127.055961,"sat":0.919,"sun":0.719,"fri":1.117,"v":121806,"t":"도심혼합형","tier":2,"dow":[116598,119324,117545,121990,133575,111911,87609]},{"n":"을지로입구","l":["2호선"],"lat":37.566014,"lng":126.982618,"sat":0.677,"sun":0.525,"fri":1.023,"v":119277,"t":"주거형","tier":1,"dow":[114439,118758,119881,120746,122561,80722,62599]},{"n":"건대입구","l":["2호선","7호선"],"lat":37.540373,"lng":127.069191,"sat":0.979,"sun":0.714,"fri":1.077,"v":114596,"t":"도심혼합형","tier":2,"dow":[108470,112769,114394,114621,122727,112240,81808]},{"n":"신도림","l":["2호선","경부선"],"lat":37.508961,"lng":126.891084,"sat":0.907,"sun":0.625,"fri":1.054,"v":113918,"t":"도심혼합형","tier":2,"dow":[109134,111357,114657,114743,119700,103293,71195]},{"n":"종로3가","l":["1호선","3호선","5호선"],"lat":37.571605,"lng":126.991791,"sat":1.068,"sun":0.65,"fri":1.116,"v":112355,"t":"도심혼합형","tier":2,"dow":[105007,108714,111388,112809,123858,120043,73057]},{"n":"교대","l":["2호선","3호선"],"lat":37.493961,"lng":127.014667,"sat":0.524,"sun":0.318,"fri":1.025,"v":110663,"t":"업무·산업형","tier":0,"dow":[107061,109485,111109,112048,113612,57999,35190]},{"n":"서울대입구","l":["2호선"],"lat":37.481247,"lng":126.952739,"sat":0.776,"sun":0.572,"fri":1.02,"v":103738,"t":"주거형","tier":1,"dow":[100269,103685,104048,104527,106163,80493,59316]},{"n":"합정","l":["2호선","6호선"],"lat":37.549457,"lng":126.913808,"sat":1.061,"sun":0.769,"fri":1.128,"v":97882,"t":"도심혼합형","tier":2,"dow":[90666,94860,95857,99099,108928,103809,75271]},{"n":"노원","l":["4호선","7호선"],"lat":37.65627,"lng":127.063276,"sat":0.835,"sun":0.598,"fri":1.059,"v":95811,"t":"주거형","tier":1,"dow":[92222,94741,95596,95580,100916,80048,57249]},{"n":"공덕","l":["5호선","6호선","경의선","공항철도 1호선"],"lat":37.542596,"lng":126.952099,"sat":0.617,"sun":0.421,"fri":1.027,"v":95576,"t":"주거형","tier":1,"dow":[92750,95379,95792,95749,98213,58973,40231]},{"n":"종각","l":["1호선"],"lat":37.570161,"lng":126.982923,"sat":0.608,"sun":0.373,"fri":1.022,"v":92042,"t":"주거형","tier":1,"dow":[88848,91135,92493,93401,94336,55949,34376]},{"n":"용산","l":["경부선"],"lat":37.529849,"lng":126.964561,"sat":1.326,"sun":1.075,"fri":1.239,"v":91513,"t":"상권형","tier":3,"dow":[85916,85145,87860,90022,108621,121332,98399]},{"n":"양재","l":["3호선"],"lat":37.484477,"lng":127.033902,"sat":0.537,"sun":0.379,"fri":1.018,"v":90439,"t":"업무·산업형","tier":0,"dow":[86300,90305,90578,92311,92700,48570,34302]},{"n":"당산","l":["2호선","9호선"],"lat":37.534946,"lng":126.902767,"sat":0.714,"sun":0.488,"fri":1.032,"v":90310,"t":"주거형","tier":1,"dow":[86823,89840,90922,90590,93374,64508,44046]},{"n":"을지로3가","l":["2호선","3호선"],"lat":37.566306,"lng":126.991696,"sat":0.645,"sun":0.483,"fri":1.07,"v":88407,"t":"주거형","tier":1,"dow":[83958,86600,88709,88603,94165,56995,42739]},{"n":"천호","l":["5호선","8호선"],"lat":37.53864,"lng":127.123308,"sat":0.905,"sun":0.67,"fri":1.07,"v":88061,"t":"도심혼합형","tier":2,"dow":[83148,87443,87698,88143,93874,79673,58976]},{"n":"신촌","l":["2호선","경의선"],"lat":37.555131,"lng":126.936926,"sat":0.871,"sun":0.636,"fri":1.039,"v":88008,"t":"도심혼합형","tier":2,"dow":[85380,86919,86803,89706,91236,76673,55934]},{"n":"청량리","l":["1호선","경원선"],"lat":37.579956,"lng":127.044585,"sat":1.074,"sun":0.824,"fri":1.096,"v":87990,"t":"도심혼합형","tier":2,"dow":[83826,86862,85999,87959,95305,94526,72539]},{"n":"영등포","l":["경부선"],"lat":37.515504,"lng":126.907628,"sat":1.145,"sun":0.88,"fri":1.118,"v":86392,"t":"도심혼합형","tier":2,"dow":[80252,84303,85291,86630,95486,98960,76024]},{"n":"동대문역사문화공원","l":["2호선","4호선","5호선"],"lat":37.565613,"lng":127.009054,"sat":0.91,"sun":0.792,"fri":1.04,"v":83646,"t":"도심혼합형","tier":2,"dow":[80294,82260,83769,84939,86968,76133,66207]},{"n":"왕십리","l":["2호선","5호선","경원선"],"lat":37.561238,"lng":127.036954,"sat":0.867,"sun":0.635,"fri":1.075,"v":83094,"t":"도심혼합형","tier":2,"dow":[78677,80996,83644,83277,88875,72082,52780]},{"n":"수서","l":["3호선","분당선"],"lat":37.487472,"lng":127.101422,"sat":0.784,"sun":0.59,"fri":1.064,"v":82494,"t":"주거형","tier":1,"dow":[80189,81193,81339,82733,87015,64696,48697]},{"n":"명동","l":["4호선"],"lat":37.560989,"lng":126.986325,"sat":1.015,"sun":0.849,"fri":1.087,"v":81265,"t":"도심혼합형","tier":2,"dow":[79516,78843,80412,80610,86947,82483,69019]},{"n":"연신내","l":["3호선","6호선"],"lat":37.619229,"lng":126.921038,"sat":0.841,"sun":0.596,"fri":1.046,"v":80889,"t":"주거형","tier":1,"dow":[78516,80526,80938,80180,84285,68005,48229]},{"n":"혜화","l":["4호선"],"lat":37.582336,"lng":127.001844,"sat":0.967,"sun":0.736,"fri":1.016,"v":80719,"t":"도심혼합형","tier":2,"dow":[70556,80682,85380,82723,84255,78016,59422]},{"n":"광화문","l":["5호선"],"lat":37.571525,"lng":126.97717,"sat":0.615,"sun":0.436,"fri":1.007,"v":80488,"t":"주거형","tier":1,"dow":[76983,79151,81962,82570,81776,49530,35115]},{"n":"노량진","l":["9호선","경부선"],"lat":37.513534,"lng":126.941005,"sat":0.911,"sun":0.639,"fri":1.059,"v":77785,"t":"도심혼합형","tier":2,"dow":[74802,76365,77843,77960,81958,70899,49669]},{"n":"충무로","l":["3호선","4호선"],"lat":37.561207,"lng":126.99408,"sat":0.59,"sun":0.407,"fri":0.994,"v":76783,"t":"주거형","tier":1,"dow":[74838,75474,77745,78949,76910,45278,31248]},{"n":"수유","l":["4호선"],"lat":37.638052,"lng":127.025732,"sat":0.796,"sun":0.618,"fri":1.03,"v":76529,"t":"주거형","tier":1,"dow":[74616,75818,77081,76418,78712,60935,47321]},{"n":"대림","l":["2호선","7호선"],"lat":37.493013,"lng":126.897075,"sat":0.832,"sun":0.742,"fri":1.015,"v":74023,"t":"주거형","tier":1,"dow":[73140,74035,74467,73386,75087,61579,54930]},{"n":"디지털미디어시티","l":["6호선","경의선","공항철도 1호선"],"lat":37.577475,"lng":126.900453,"sat":0.56,"sun":0.388,"fri":0.963,"v":72995,"t":"주거형","tier":1,"dow":[71775,73297,74266,74369,71269,40873,28299]},{"n":"동대문","l":["1호선","4호선"],"lat":37.571687,"lng":127.01093,"sat":0.976,"sun":0.728,"fri":1.032,"v":71536,"t":"도심혼합형","tier":2,"dow":[71099,71183,70770,71290,73337,69789,52102]},{"n":"압구정","l":["3호선"],"lat":37.527072,"lng":127.028461,"sat":0.793,"sun":0.49,"fri":1.077,"v":71333,"t":"주거형","tier":1,"dow":[67566,71948,69828,70939,76385,56563,34939]},{"n":"마곡나루","l":["9호선","공항철도 1호선"],"lat":37.566778,"lng":126.82731,"sat":0.55,"sun":0.404,"fri":1.018,"v":71045,"t":"주거형","tier":1,"dow":[67506,70833,72044,71946,72898,39086,28710]},{"n":"신논현","l":["9호선"],"lat":37.504598,"lng":127.02506,"sat":0.889,"sun":0.537,"fri":1.125,"v":70241,"t":"도심혼합형","tier":2,"dow":[66578,68501,68486,70036,77607,62420,37748]},{"n":"남부터미널","l":["3호선"],"lat":37.485013,"lng":127.016189,"sat":0.76,"sun":0.518,"fri":1.073,"v":69990,"t":"주거형","tier":1,"dow":[66395,68978,69772,70105,74702,53182,36240]},{"n":"부천","l":["경인선"],"lat":37.48405,"lng":126.782686,"sat":0.928,"sun":0.704,"fri":1.046,"v":68828,"t":"도심혼합형","tier":2,"dow":[67117,68302,68838,68256,71628,63901,48422]},{"n":"영등포구청","l":["2호선","5호선"],"lat":37.525706,"lng":126.89661,"sat":0.597,"sun":0.407,"fri":1.001,"v":66179,"t":"주거형","tier":1,"dow":[64722,66423,66822,66313,66615,39494,26931]},{"n":"회현","l":["4호선"],"lat":37.558514,"lng":126.978246,"sat":0.878,"sun":0.42,"fri":1.017,"v":65795,"t":"도심혼합형","tier":2,"dow":[63157,67174,65620,65708,67319,57770,27665]},{"n":"금정","l":["경부선"],"lat":37.372221,"lng":126.943429,"sat":0.727,"sun":0.546,"fri":1.019,"v":64834,"t":"주거형","tier":1,"dow":[63195,64416,65274,65093,66193,47151,35416]},{"n":"범계","l":["과천선"],"lat":37.389793,"lng":126.950806,"sat":0.804,"sun":0.544,"fri":1.043,"v":64389,"t":"주거형","tier":1,"dow":[61901,63633,65160,64191,67062,51786,35025]},{"n":"김포공항","l":["5호선","9호선","경의선","공항철도 1호선","서해선"],"lat":37.562384,"lng":126.801292,"sat":0.935,"sun":0.818,"fri":1.078,"v":63835,"t":"도심혼합형","tier":2,"dow":[62669,61885,62823,63984,67817,59689,52193]},{"n":"강남구청","l":["7호선","분당선"],"lat":37.517179,"lng":127.041255,"sat":0.598,"sun":0.331,"fri":1.003,"v":63457,"t":"주거형","tier":1,"dow":[59907,64153,64076,64641,64512,37930,20975]},{"n":"부평","l":["경인선"],"lat":37.489445,"lng":126.724506,"sat":1.049,"sun":0.785,"fri":1.095,"v":63401,"t":"도심혼합형","tier":2,"dow":[61415,61928,62525,62795,68344,66476,49744]},{"n":"쌍문","l":["4호선"],"lat":37.648627,"lng":127.034709,"sat":0.749,"sun":0.561,"fri":1.016,"v":63382,"t":"주거형","tier":1,"dow":[61591,63406,63813,63496,64606,47498,35558]},{"n":"구의","l":["2호선"],"lat":37.537077,"lng":127.085916,"sat":0.732,"sun":0.543,"fri":1.026,"v":63286,"t":"주거형","tier":1,"dow":[61426,62881,63467,63669,64988,46325,34345]},{"n":"창동","l":["4호선","경원선"],"lat":37.653088,"lng":127.047274,"sat":0.813,"sun":0.604,"fri":1.035,"v":63134,"t":"주거형","tier":1,"dow":[60355,62996,63516,63321,65482,51319,38124]},{"n":"화곡","l":["5호선"],"lat":37.541513,"lng":126.840461,"sat":0.72,"sun":0.522,"fri":1.023,"v":62769,"t":"주거형","tier":1,"dow":[61558,62604,63330,62201,64153,45203,32736]},{"n":"회기","l":["중앙선"],"lat":37.58946,"lng":127.057583,"sat":0.756,"sun":0.593,"fri":0.96,"v":62060,"t":"주거형","tier":1,"dow":[60382,62852,63489,62997,60582,46923,36814]},{"n":"낙성대","l":["2호선"],"lat":37.47693,"lng":126.963693,"sat":0.791,"sun":0.617,"fri":1.01,"v":62005,"t":"주거형","tier":1,"dow":[60081,61830,62920,62219,62974,49046,38231]},{"n":"신사","l":["3호선"],"lat":37.516334,"lng":127.020114,"sat":0.791,"sun":0.414,"fri":1.08,"v":61358,"t":"주거형","tier":1,"dow":[59503,61067,59711,61072,65439,48519,25376]},{"n":"까치산","l":["5호선"],"lat":37.531768,"lng":126.846683,"sat":0.752,"sun":0.556,"fri":1.025,"v":61107,"t":"주거형","tier":1,"dow":[60030,61121,61008,60861,62518,45932,33976]},{"n":"성신여대입구","l":["4호선","우이신설선"],"lat":37.592612,"lng":127.016441,"sat":0.808,"sun":0.616,"fri":1.023,"v":60744,"t":"주거형","tier":1,"dow":[58666,60526,61664,60541,62325,49085,37390]},{"n":"인덕원","l":["과천선"],"lat":37.401553,"lng":126.976715,"sat":0.67,"sun":0.501,"fri":1.014,"v":60718,"t":"주거형","tier":1,"dow":[58474,60813,61577,60821,61903,40665,30402]},{"n":"군자","l":["5호선","7호선"],"lat":37.557088,"lng":127.079577,"sat":0.796,"sun":0.592,"fri":1.058,"v":59944,"t":"주거형","tier":1,"dow":[57246,59314,60012,59950,63200,47719,35471]},{"n":"야탑","l":["분당선"],"lat":37.411185,"lng":127.128715,"sat":0.709,"sun":0.525,"fri":1.035,"v":59656,"t":"주거형","tier":1,"dow":[57270,58814,60621,59745,61832,42276,31343]},{"n":"안국","l":["3호선"],"lat":37.576477,"lng":126.985443,"sat":0.929,"sun":0.622,"fri":1.068,"v":59644,"t":"도심혼합형","tier":2,"dow":[55628,57880,61062,59942,63708,55381,37096]},{"n":"역곡","l":["경인선"],"lat":37.485178,"lng":126.811502,"sat":0.726,"sun":0.522,"fri":0.981,"v":59607,"t":"주거형","tier":1,"dow":[58132,60120,60096,60578,59108,43275,31129]},{"n":"뚝섬","l":["2호선"],"lat":37.547184,"lng":127.047367,"sat":0.715,"sun":0.532,"fri":1.053,"v":58813,"t":"주거형","tier":1,"dow":[56369,58056,58477,59422,61744,42076,31309]},{"n":"경복궁","l":["3호선"],"lat":37.575762,"lng":126.97353,"sat":0.915,"sun":0.639,"fri":1.069,"v":58509,"t":"도심혼합형","tier":2,"dow":[55737,53589,60754,60253,62213,53518,37364]},{"n":"미아사거리","l":["4호선"],"lat":37.613292,"lng":127.030053,"sat":0.812,"sun":0.6,"fri":1.028,"v":57604,"t":"주거형","tier":1,"dow":[55046,57674,58269,57585,59447,46754,34570]},{"n":"송내","l":["경인선"],"lat":37.4876,"lng":126.753664,"sat":0.711,"sun":0.499,"fri":1.009,"v":57402,"t":"주거형","tier":1,"dow":[56113,57683,57373,57714,58131,40793,28635]},{"n":"안양","l":["경부선"],"lat":37.401592,"lng":126.922874,"sat":0.726,"sun":0.526,"fri":0.94,"v":56682,"t":"주거형","tier":1,"dow":[54774,57868,58400,57837,54534,41158,29814]},{"n":"문정","l":["8호선"],"lat":37.485855,"lng":127.1225,"sat":0.414,"sun":0.277,"fri":0.985,"v":55914,"t":"업무·산업형","tier":0,"dow":[55801,56268,56353,55825,55324,23139,15464]},{"n":"발산","l":["5호선"],"lat":37.558598,"lng":126.837668,"sat":0.697,"sun":0.456,"fri":1.008,"v":55897,"t":"주거형","tier":1,"dow":[54643,55759,56395,56144,56544,38967,25503]},{"n":"학동","l":["7호선"],"lat":37.514229,"lng":127.031656,"sat":0.457,"sun":0.297,"fri":0.981,"v":54846,"t":"업무·산업형","tier":0,"dow":[53689,55264,55535,55412,54329,25058,16265]},{"n":"강변","l":["2호선"],"lat":37.535095,"lng":127.094681,"sat":1.025,"sun":0.807,"fri":1.176,"v":54796,"t":"도심혼합형","tier":2,"dow":[53567,51823,52201,54318,62071,56167,44222]},{"n":"신당","l":["2호선","6호선"],"lat":37.56564,"lng":127.019614,"sat":0.824,"sun":0.624,"fri":1.045,"v":54054,"t":"주거형","tier":1,"dow":[51031,53841,54021,54726,56654,44552,33707]},{"n":"모란","l":["8호선","분당선"],"lat":37.433824,"lng":127.129837,"sat":0.826,"sun":0.587,"fri":1.038,"v":53905,"t":"주거형","tier":1,"dow":[52269,53566,53905,53926,55862,44503,31619]},{"n":"신대방","l":["2호선"],"lat":37.487462,"lng":126.913149,"sat":0.8,"sun":0.627,"fri":1.012,"v":53808,"t":"주거형","tier":1,"dow":[52471,54016,54399,53527,54626,43043,33759]},{"n":"문래","l":["2호선"],"lat":37.517933,"lng":126.89476,"sat":0.651,"sun":0.414,"fri":1.037,"v":53717,"t":"주거형","tier":1,"dow":[52289,53030,54219,53493,55556,34983,22222]},{"n":"봉천","l":["2호선"],"lat":37.482362,"lng":126.941892,"sat":0.74,"sun":0.554,"fri":1.014,"v":53374,"t":"주거형","tier":1,"dow":[52249,53146,53816,53451,54208,39494,29569]},{"n":"상봉","l":["7호선","중앙선"],"lat":37.595577,"lng":127.085716,"sat":0.838,"sun":0.588,"fri":1.059,"v":53342,"t":"주거형","tier":1,"dow":[51996,52511,53468,52733,56005,44707,31379]},{"n":"서현","l":["분당선"],"lat":37.385126,"lng":127.123592,"sat":0.751,"sun":0.566,"fri":1.071,"v":52952,"t":"주거형","tier":1,"dow":[51153,51980,53184,52254,56191,39770,29995]},{"n":"종로5가","l":["1호선"],"lat":37.570926,"lng":127.001849,"sat":0.901,"sun":0.5,"fri":1.029,"v":52637,"t":"도심혼합형","tier":2,"dow":[51257,52247,52659,52903,54121,47430,26340]},{"n":"잠실새내","l":["2호선"],"lat":37.511687,"lng":127.086162,"sat":0.836,"sun":0.583,"fri":1.069,"v":52436,"t":"주거형","tier":1,"dow":[49871,52191,52024,52315,55780,43861,30558]},{"n":"철산","l":["7호선"],"lat":37.47605,"lng":126.867911,"sat":0.705,"sun":0.468,"fri":1.034,"v":52148,"t":"주거형","tier":1,"dow":[50600,52130,52209,51931,53869,36782,24423]},{"n":"봉은사","l":["9호선2~3단계"],"lat":37.514219,"lng":127.060245,"sat":0.719,"sun":0.553,"fri":1.076,"v":51850,"t":"주거형","tier":1,"dow":[46483,47969,52707,55932,56160,37295,28670]},{"n":"개봉","l":["경인선"],"lat":37.494594,"lng":126.85968,"sat":0.764,"sun":0.549,"fri":1.007,"v":51221,"t":"주거형","tier":1,"dow":[50121,51517,51411,51302,51753,39123,28117]},{"n":"길음","l":["4호선"],"lat":37.603407,"lng":127.025053,"sat":0.659,"sun":0.502,"fri":0.962,"v":50445,"t":"주거형","tier":1,"dow":[47498,51624,52206,51200,49697,33266,25314]},{"n":"광명사거리","l":["7호선"],"lat":37.479252,"lng":126.854876,"sat":0.785,"sun":0.582,"fri":1.039,"v":50380,"t":"주거형","tier":1,"dow":[48781,49913,50507,50433,52268,39567,29309]},{"n":"을지로4가","l":["2호선","5호선"],"lat":37.567352,"lng":126.998032,"sat":0.676,"sun":0.413,"fri":1.043,"v":49887,"t":"주거형","tier":1,"dow":[48438,49511,49500,50144,51844,33737,20617]},{"n":"서초","l":["2호선"],"lat":37.491897,"lng":127.007917,"sat":0.553,"sun":0.628,"fri":0.979,"v":49676,"t":"주거형","tier":1,"dow":[47511,50072,51120,50272,49404,27485,31200]},{"n":"가양","l":["9호선"],"lat":37.561391,"lng":126.854456,"sat":0.678,"sun":0.528,"fri":1.013,"v":49587,"t":"주거형","tier":1,"dow":[48582,49475,49969,49593,50317,33612,26160]},{"n":"신용산","l":["4호선"],"lat":37.52917,"lng":126.967894,"sat":0.899,"sun":0.674,"fri":1.114,"v":49452,"t":"도심혼합형","tier":2,"dow":[46924,48094,48831,49173,54238,44459,33315]},{"n":"오목교","l":["5호선"],"lat":37.524496,"lng":126.875181,"sat":0.757,"sun":0.537,"fri":1.036,"v":49093,"t":"주거형","tier":1,"dow":[46958,48984,49438,49117,50971,37160,26355]},{"n":"구파발","l":["3호선"],"lat":37.636763,"lng":126.918821,"sat":0.807,"sun":0.621,"fri":1.005,"v":48852,"t":"주거형","tier":1,"dow":[47507,49165,49200,49025,49361,39430,30349]},{"n":"불광","l":["3호선","6호선"],"lat":37.610553,"lng":126.92982,"sat":0.848,"sun":0.643,"fri":1.008,"v":47635,"t":"주거형","tier":1,"dow":[46045,47729,48429,47643,48331,40388,30631]},{"n":"석계","l":["6호선","경원선"],"lat":37.614872,"lng":127.065595,"sat":0.765,"sun":0.564,"fri":1.009,"v":46190,"t":"주거형","tier":1,"dow":[45067,46595,45902,46594,46792,35340,26038]},{"n":"장한평","l":["5호선"],"lat":37.56144,"lng":127.064623,"sat":0.626,"sun":0.458,"fri":1.017,"v":45999,"t":"주거형","tier":1,"dow":[44106,45327,46807,46683,47074,28786,21076]},{"n":"신설동","l":["1호선","2호선","우이신설선"],"lat":37.576048,"lng":127.024634,"sat":0.795,"sun":0.67,"fri":1.045,"v":45819,"t":"주거형","tier":1,"dow":[44834,44754,45762,46155,47592,36421,30698]},{"n":"총신대입구","l":["4호선"],"lat":37.486263,"lng":126.981989,"sat":0.789,"sun":0.555,"fri":1.04,"v":45634,"t":"주거형","tier":1,"dow":[43855,45196,45959,45717,47446,36003,25331]},{"n":"서대문","l":["5호선"],"lat":37.565773,"lng":126.966641,"sat":0.398,"sun":0.284,"fri":0.951,"v":45517,"t":"업무·산업형","tier":0,"dow":[44562,46272,46275,46409,44066,18129,12925]},{"n":"정자","l":["분당선"],"lat":37.365994,"lng":127.10807,"sat":0.543,"sun":0.371,"fri":1.0,"v":45344,"t":"업무·산업형","tier":0,"dow":[43627,45397,46034,45905,45760,24634,16828]},{"n":"논현","l":["7호선"],"lat":37.511093,"lng":127.021415,"sat":0.601,"sun":0.325,"fri":1.033,"v":45135,"t":"주거형","tier":1,"dow":[44088,45209,44722,45161,46499,27133,14674]},{"n":"청담","l":["7호선"],"lat":37.519365,"lng":127.05335,"sat":0.568,"sun":0.352,"fri":0.991,"v":45012,"t":"주거형","tier":1,"dow":[43697,45281,45706,45346,45032,25569,15835]},{"n":"방배","l":["2호선"],"lat":37.481426,"lng":126.997596,"sat":0.525,"sun":0.369,"fri":0.921,"v":43388,"t":"업무·산업형","tier":0,"dow":[40056,45238,44852,45239,41554,22758,16031]},{"n":"삼송","l":["일산선"],"lat":37.653083,"lng":126.895558,"sat":0.756,"sun":0.561,"fri":1.024,"v":43202,"t":"주거형","tier":1,"dow":[42719,42727,43063,43397,44103,32642,24221]},{"n":"이대","l":["2호선"],"lat":37.556733,"lng":126.946013,"sat":0.663,"sun":0.504,"fri":0.943,"v":43162,"t":"주거형","tier":1,"dow":[42868,43690,44157,43725,41370,28616,21750]},{"n":"선정릉","l":["9호선2~3단계","분당선"],"lat":37.510735,"lng":127.043677,"sat":0.495,"sun":0.323,"fri":0.982,"v":42922,"t":"업무·산업형","tier":0,"dow":[41717,43349,43523,43376,42645,21248,13867]},{"n":"상계","l":["4호선"],"lat":37.660878,"lng":127.073572,"sat":0.778,"sun":0.566,"fri":1.009,"v":42558,"t":"주거형","tier":1,"dow":[41470,42751,42726,42723,43123,33116,24076]},{"n":"석촌","l":["8호선","9호선2~3단계"],"lat":37.505557,"lng":127.106832,"sat":0.847,"sun":0.616,"fri":1.055,"v":42397,"t":"주거형","tier":1,"dow":[40583,41867,42377,42576,44582,35920,26120]},{"n":"어린이대공원","l":["7호선"],"lat":37.548014,"lng":127.074658,"sat":0.632,"sun":0.461,"fri":0.918,"v":42201,"t":"주거형","tier":1,"dow":[40907,43077,44123,43034,39868,26688,19457]},{"n":"압구정로데오","l":["분당선"],"lat":37.527381,"lng":127.040534,"sat":0.958,"sun":0.525,"fri":1.126,"v":42187,"t":"도심혼합형","tier":2,"dow":[38188,41535,41068,43008,47139,40410,22129]},{"n":"강동","l":["5호선"],"lat":37.535804,"lng":127.132481,"sat":0.714,"sun":0.52,"fri":0.998,"v":41821,"t":"주거형","tier":1,"dow":[40982,41811,42468,41861,41983,29862,21753]},{"n":"의정부","l":["경원선"],"lat":37.738415,"lng":127.045958,"sat":0.99,"sun":0.749,"fri":1.057,"v":41729,"t":"도심혼합형","tier":2,"dow":[40091,41258,41564,41806,43929,41315,31270]},{"n":"국회의사당","l":["9호선"],"lat":37.528105,"lng":126.917874,"sat":0.323,"sun":0.325,"fri":1.0,"v":41553,"t":"업무·산업형","tier":0,"dow":[40163,41612,42930,41169,41892,13418,13515]},{"n":"미사","l":["5호선"],"lat":37.560927,"lng":127.193877,"sat":0.801,"sun":0.579,"fri":1.03,"v":41467,"t":"주거형","tier":1,"dow":[40028,40774,42240,41525,42767,33201,23999]},{"n":"가락시장","l":["3호선","8호선"],"lat":37.492245,"lng":127.117757,"sat":0.694,"sun":0.446,"fri":1.033,"v":41276,"t":"주거형","tier":1,"dow":[40001,41057,41148,41558,42619,28663,18402]},{"n":"평촌","l":["과천선"],"lat":37.394287,"lng":126.963883,"sat":0.556,"sun":0.379,"fri":1.0,"v":41184,"t":"주거형","tier":1,"dow":[40481,41615,40900,41562,41365,22901,15623]},{"n":"동묘앞","l":["1호선","6호선"],"lat":37.573197,"lng":127.01648,"sat":1.372,"sun":1.213,"fri":1.065,"v":40745,"t":"상권형","tier":3,"dow":[38779,40766,40732,40235,43216,55890,49409]},{"n":"응암","l":["6호선"],"lat":37.598605,"lng":126.915577,"sat":0.719,"sun":0.541,"fri":1.006,"v":40452,"t":"주거형","tier":1,"dow":[38929,40864,40767,40678,41025,29085,21902]},{"n":"염창","l":["9호선"],"lat":37.546936,"lng":126.874916,"sat":0.702,"sun":0.525,"fri":1.015,"v":40425,"t":"주거형","tier":1,"dow":[39390,40343,40594,40658,41139,28369,21219]},{"n":"홍제","l":["3호선"],"lat":37.589066,"lng":126.943736,"sat":0.792,"sun":0.559,"fri":0.991,"v":40373,"t":"주거형","tier":1,"dow":[39082,41040,40769,40560,40415,31971,22549]},{"n":"하계","l":["7호선"],"lat":37.636352,"lng":127.06799,"sat":0.693,"sun":0.532,"fri":0.965,"v":39819,"t":"주거형","tier":1,"dow":[38479,40209,41083,40239,39087,27598,21199]},{"n":"목동","l":["5호선"],"lat":37.526065,"lng":126.864931,"sat":0.654,"sun":0.467,"fri":1.005,"v":39383,"t":"주거형","tier":1,"dow":[38150,39751,39642,39544,39830,25759,18394]},{"n":"화정","l":["일산선"],"lat":37.634592,"lng":126.83265,"sat":0.785,"sun":0.586,"fri":1.021,"v":39091,"t":"주거형","tier":1,"dow":[37572,38524,40293,38987,40078,30703,22905]},{"n":"이수","l":["7호선"],"lat":37.485196,"lng":126.981605,"sat":0.772,"sun":0.525,"fri":1.049,"v":38509,"t":"주거형","tier":1,"dow":[36714,38123,38899,38444,40366,29720,20203]},{"n":"주안","l":["경인선"],"lat":37.465047,"lng":126.679742,"sat":0.887,"sun":0.623,"fri":1.034,"v":38394,"t":"도심혼합형","tier":2,"dow":[37560,38097,38529,38215,39572,34039,23910]},{"n":"독산","l":["경부선"],"lat":37.466613,"lng":126.889249,"sat":0.532,"sun":0.378,"fri":0.996,"v":38182,"t":"업무·산업형","tier":0,"dow":[37637,38359,38344,38362,38207,20324,14435]},{"n":"마곡","l":["5호선"],"lat":37.560183,"lng":126.825448,"sat":0.599,"sun":0.414,"fri":1.019,"v":38167,"t":"주거형","tier":1,"dow":[37310,38007,38233,38374,38913,22876,15784]},{"n":"산본","l":["안산선"],"lat":37.358101,"lng":126.933274,"sat":0.839,"sun":0.573,"fri":1.054,"v":38032,"t":"주거형","tier":1,"dow":[37110,37472,38025,37761,39793,31920,21788]},{"n":"종합운동장","l":["2호선","9호선2~3단계"],"lat":37.511022,"lng":127.073704,"sat":1.31,"sun":1.239,"fri":1.277,"v":37655,"t":"상권형","tier":3,"dow":[29158,44547,34573,32501,47495,49318,46645]},{"n":"구로","l":["경부선"],"lat":37.503039,"lng":126.881966,"sat":0.837,"sun":0.631,"fri":1.019,"v":37625,"t":"주거형","tier":1,"dow":[36708,37722,37855,37444,38397,31490,23736]},{"n":"장지","l":["8호선"],"lat":37.478703,"lng":127.126191,"sat":0.71,"sun":0.537,"fri":1.015,"v":37368,"t":"주거형","tier":1,"dow":[36222,37295,37867,37369,38090,26530,20066]},{"n":"온수","l":["7호선","경인선"],"lat":37.492092,"lng":126.823023,"sat":0.608,"sun":0.477,"fri":0.973,"v":37321,"t":"주거형","tier":1,"dow":[36109,37752,37896,37992,36858,22692,17788]},{"n":"미아","l":["4호선"],"lat":37.62667,"lng":127.025983,"sat":0.726,"sun":0.532,"fri":1.017,"v":36811,"t":"주거형","tier":1,"dow":[35803,36551,37603,36561,37539,26721,19597]},{"n":"충정로","l":["2호선","5호선"],"lat":37.559704,"lng":126.964378,"sat":0.528,"sun":0.375,"fri":0.975,"v":36810,"t":"업무·산업형","tier":0,"dow":[35767,37121,37545,37238,36382,19426,13804]},{"n":"잠실나루","l":["2호선"],"lat":37.520733,"lng":127.10379,"sat":0.535,"sun":0.382,"fri":0.978,"v":36675,"t":"업무·산업형","tier":0,"dow":[36377,37195,36884,36778,36145,19618,14007]},{"n":"약수","l":["3호선","6호선"],"lat":37.554263,"lng":127.010358,"sat":0.753,"sun":0.559,"fri":1.055,"v":36652,"t":"주거형","tier":1,"dow":[35262,36266,36547,36687,38501,27599,20497]},{"n":"사가정","l":["7호선"],"lat":37.580894,"lng":127.088478,"sat":0.764,"sun":0.557,"fri":1.013,"v":36503,"t":"주거형","tier":1,"dow":[35553,36754,36656,36458,37096,27901,20342]},{"n":"숙대입구","l":["4호선"],"lat":37.54456,"lng":126.972106,"sat":0.722,"sun":0.594,"fri":0.977,"v":36483,"t":"주거형","tier":1,"dow":[35059,36765,37333,37068,36191,26337,21673]},{"n":"한양대","l":["2호선"],"lat":37.555273,"lng":127.043655,"sat":0.382,"sun":0.228,"fri":0.793,"v":36116,"t":"업무·산업형","tier":0,"dow":[35710,39205,37780,37593,30293,13807,8234]},{"n":"남구로","l":["7호선"],"lat":37.486056,"lng":126.887249,"sat":0.526,"sun":0.42,"fri":0.984,"v":35969,"t":"업무·산업형","tier":0,"dow":[36134,36313,36060,35836,35506,18906,15092]},{"n":"망원","l":["6호선"],"lat":37.556094,"lng":126.910052,"sat":1.092,"sun":0.777,"fri":1.101,"v":35899,"t":"도심혼합형","tier":2,"dow":[33415,35156,35499,36216,39210,39188,27878]},{"n":"한티","l":["분당선"],"lat":37.496237,"lng":127.052873,"sat":0.794,"sun":0.546,"fri":1.046,"v":35810,"t":"주거형","tier":1,"dow":[34593,35737,35651,35713,37359,28436,19567]},{"n":"숭실대입구","l":["7호선"],"lat":37.496029,"lng":126.953822,"sat":0.612,"sun":0.412,"fri":0.935,"v":35650,"t":"주거형","tier":1,"dow":[34198,36794,36233,36787,34240,21831,14674]},{"n":"미금","l":["분당선"],"lat":37.350077,"lng":127.10891,"sat":0.666,"sun":0.493,"fri":1.019,"v":35569,"t":"주거형","tier":1,"dow":[34653,35401,36078,35408,36306,23693,17532]},{"n":"내방","l":["7호선"],"lat":37.487618,"lng":126.993513,"sat":0.556,"sun":0.382,"fri":0.986,"v":35298,"t":"주거형","tier":1,"dow":[34172,35465,35696,35951,35206,19611,13468]},{"n":"답십리","l":["5호선"],"lat":37.566747,"lng":127.052704,"sat":0.659,"sun":0.481,"fri":1.017,"v":35267,"t":"주거형","tier":1,"dow":[34356,35208,35538,35281,35952,23253,16958]},{"n":"제기동","l":["1호선"],"lat":37.578103,"lng":127.034893,"sat":0.949,"sun":0.668,"fri":1.024,"v":35214,"t":"도심혼합형","tier":2,"dow":[34156,35439,35037,35320,36121,33411,23509]},{"n":"암사","l":["8호선"],"lat":37.55021,"lng":127.127562,"sat":0.72,"sun":0.531,"fri":1.008,"v":35107,"t":"주거형","tier":1,"dow":[34274,35243,35304,35194,35520,25269,18648]},{"n":"마포","l":["5호선"],"lat":37.539574,"lng":126.945932,"sat":0.551,"sun":0.37,"fri":1.008,"v":35009,"t":"주거형","tier":1,"dow":[34312,35051,35026,35273,35386,19276,12950]},{"n":"한성대입구","l":["4호선"],"lat":37.588458,"lng":127.006221,"sat":0.748,"sun":0.568,"fri":0.968,"v":34805,"t":"주거형","tier":1,"dow":[33768,34580,35531,35942,34206,26045,19760]},{"n":"우장산","l":["5호선"],"lat":37.548768,"lng":126.836318,"sat":0.696,"sun":0.5,"fri":1.016,"v":34692,"t":"주거형","tier":1,"dow":[33944,34582,35042,34585,35308,24139,17350]},{"n":"도봉산","l":["7호선","경원선"],"lat":37.689534,"lng":127.046049,"sat":0.98,"sun":0.832,"fri":0.986,"v":34468,"t":"도심혼합형","tier":2,"dow":[33291,34671,35026,34958,34394,33793,28676]},{"n":"안암","l":["6호선"],"lat":37.586272,"lng":127.029005,"sat":0.476,"sun":0.369,"fri":0.874,"v":34309,"t":"업무·산업형","tier":0,"dow":[33066,36000,36124,35122,31233,16314,12668]},{"n":"면목","l":["7호선"],"lat":37.588579,"lng":127.087503,"sat":0.693,"sun":0.524,"fri":0.984,"v":33829,"t":"주거형","tier":1,"dow":[32538,34531,34307,34018,33751,23436,17742]},{"n":"신대방삼거리","l":["7호선"],"lat":37.499701,"lng":126.928276,"sat":0.719,"sun":0.532,"fri":1.011,"v":33691,"t":"주거형","tier":1,"dow":[32940,33980,33826,33561,34149,24230,17932]},{"n":"녹번","l":["3호선"],"lat":37.600927,"lng":126.935756,"sat":0.667,"sun":0.477,"fri":0.985,"v":33620,"t":"주거형","tier":1,"dow":[32979,34013,33995,33714,33400,22425,16032]},{"n":"태릉입구","l":["6호선","7호선"],"lat":37.617338,"lng":127.074735,"sat":0.765,"sun":0.579,"fri":1.0,"v":33583,"t":"주거형","tier":1,"dow":[32818,33655,33987,33680,33777,25707,19450]},{"n":"정부과천청사","l":["과천선"],"lat":37.426513,"lng":126.98978,"sat":0.496,"sun":0.344,"fri":1.002,"v":33413,"t":"업무·산업형","tier":0,"dow":[33166,33644,33312,33413,33531,16565,11499]},{"n":"중계","l":["7호선"],"lat":37.644583,"lng":127.064303,"sat":0.633,"sun":0.517,"fri":0.967,"v":33024,"t":"주거형","tier":1,"dow":[32420,32849,34459,33053,32340,20898,17073]},{"n":"상일동","l":["5호선"],"lat":37.556712,"lng":127.166417,"sat":0.64,"sun":0.446,"fri":0.993,"v":33007,"t":"주거형","tier":1,"dow":[32463,32924,33551,33118,32981,21126,14734]},{"n":"동암","l":["경인선"],"lat":37.471408,"lng":126.702896,"sat":0.872,"sun":0.642,"fri":1.033,"v":33007,"t":"도심혼합형","tier":2,"dow":[32156,33098,33094,32664,34025,28785,21182]},{"n":"아차산","l":["5호선"],"lat":37.551691,"lng":127.089761,"sat":0.906,"sun":0.71,"fri":1.012,"v":32668,"t":"도심혼합형","tier":2,"dow":[31619,33080,32658,32754,33229,29601,23206]},{"n":"상왕십리","l":["2호선"],"lat":37.564354,"lng":127.029354,"sat":0.705,"sun":0.529,"fri":1.014,"v":32566,"t":"주거형","tier":1,"dow":[31585,32555,32757,32788,33145,22943,17238]},{"n":"도곡","l":["3호선","분당선"],"lat":37.490922,"lng":127.055452,"sat":0.595,"sun":0.383,"fri":1.016,"v":32449,"t":"주거형","tier":1,"dow":[31750,32601,32500,32378,33018,19304,12440]},{"n":"대방","l":["경부선","신림선"],"lat":37.513342,"lng":126.926382,"sat":0.667,"sun":0.503,"fri":0.985,"v":32146,"t":"주거형","tier":1,"dow":[31330,32424,32789,32205,31983,21454,16176]},{"n":"마포구청","l":["6호선"],"lat":37.563515,"lng":126.903343,"sat":0.699,"sun":0.518,"fri":1.002,"v":32037,"t":"주거형","tier":1,"dow":[30896,32048,32405,32471,32366,22378,16604]},{"n":"가천대","l":["분당선"],"lat":37.448605,"lng":127.126697,"sat":0.432,"sun":0.335,"fri":0.897,"v":31542,"t":"업무·산업형","tier":0,"dow":[30774,33356,32182,32182,29218,13635,10567]},{"n":"이촌","l":["4호선","경원선"],"lat":37.522295,"lng":126.974733,"sat":1.127,"sun":0.856,"fri":1.064,"v":31132,"t":"도심혼합형","tier":2,"dow":[28925,30651,32122,30782,33181,35093,26639]},{"n":"삼각지","l":["4호선","6호선"],"lat":37.534075,"lng":126.9726,"sat":1.078,"sun":0.764,"fri":1.108,"v":31006,"t":"도심혼합형","tier":2,"dow":[27361,30463,31057,31720,34429,33436,23675]},{"n":"둔촌동","l":["5호선"],"lat":37.527788,"lng":127.136248,"sat":0.723,"sun":0.562,"fri":1.026,"v":30481,"t":"주거형","tier":1,"dow":[29385,30372,30869,30424,31358,22046,17132]},{"n":"여의나루","l":["5호선"],"lat":37.527098,"lng":126.932901,"sat":1.11,"sun":0.831,"fri":1.18,"v":30426,"t":"도심혼합형","tier":2,"dow":[27500,30761,30878,27816,35176,33780,25290]},{"n":"신길","l":["5호선","경부선"],"lat":37.517623,"lng":126.914839,"sat":0.696,"sun":0.552,"fri":1.014,"v":30013,"t":"주거형","tier":1,"dow":[29231,29888,30374,30044,30531,20879,16561]},{"n":"외대앞","l":["경원선"],"lat":37.596073,"lng":127.063549,"sat":0.671,"sun":0.507,"fri":0.972,"v":29993,"t":"주거형","tier":1,"dow":[29309,30517,30044,30564,29532,20126,15204]},{"n":"매봉","l":["3호선"],"lat":37.486947,"lng":127.046769,"sat":0.512,"sun":0.352,"fri":1.018,"v":29862,"t":"업무·산업형","tier":0,"dow":[29295,29677,30115,29814,30409,15281,10521]},{"n":"마들","l":["7호선"],"lat":37.66494,"lng":127.057675,"sat":0.712,"sun":0.481,"fri":1.0,"v":29679,"t":"주거형","tier":1,"dow":[28912,29755,29915,29934,29880,21118,14267]},{"n":"남한산성입구","l":["8호선"],"lat":37.451535,"lng":127.159816,"sat":0.603,"sun":0.444,"fri":0.969,"v":29668,"t":"주거형","tier":1,"dow":[28633,30074,30304,30110,29219,17894,13181]},{"n":"회룡","l":["경원선"],"lat":37.724416,"lng":127.04736,"sat":0.811,"sun":0.601,"fri":1.007,"v":29509,"t":"주거형","tier":1,"dow":[28827,29644,29902,29340,29832,23930,17727]},{"n":"상도","l":["7호선"],"lat":37.502834,"lng":126.94791,"sat":0.629,"sun":0.47,"fri":0.97,"v":29324,"t":"주거형","tier":1,"dow":[28267,29745,30180,29503,28924,18443,13770]},{"n":"수내","l":["분당선"],"lat":37.378455,"lng":127.114322,"sat":0.594,"sun":0.42,"fri":1.017,"v":29156,"t":"주거형","tier":1,"dow":[28111,29430,29412,29043,29784,17312,12245]},{"n":"공릉","l":["7호선"],"lat":37.625742,"lng":127.072896,"sat":0.739,"sun":0.553,"fri":1.013,"v":29044,"t":"주거형","tier":1,"dow":[28219,29254,29365,28847,29535,21461,16056]},{"n":"중앙보훈병원","l":["9호선2~3단계"],"lat":37.529191,"lng":127.148739,"sat":0.483,"sun":0.375,"fri":0.98,"v":28846,"t":"업무·산업형","tier":0,"dow":[28586,29086,28950,29133,28476,13945,10824]},{"n":"등촌","l":["9호선"],"lat":37.550632,"lng":126.865689,"sat":0.637,"sun":0.455,"fri":1.001,"v":28817,"t":"주거형","tier":1,"dow":[28389,28946,28936,28874,28940,18353,13111]},{"n":"올림픽공원","l":["5호선","9호선2~3단계"],"lat":37.516201,"lng":127.130923,"sat":1.585,"sun":1.403,"fri":1.646,"v":28786,"t":"상권형","tier":3,"dow":[25037,25909,25671,25191,42121,45639,40387]},{"n":"새절","l":["6호선"],"lat":37.591148,"lng":126.913629,"sat":0.671,"sun":0.512,"fri":0.97,"v":28740,"t":"주거형","tier":1,"dow":[27692,29413,29153,29105,28336,19278,14708]},{"n":"월곡","l":["6호선"],"lat":37.601948,"lng":127.041518,"sat":0.572,"sun":0.439,"fri":0.938,"v":28649,"t":"주거형","tier":1,"dow":[27667,29737,29358,28950,27532,16400,12589]},{"n":"태평","l":["분당선"],"lat":37.440019,"lng":127.127709,"sat":0.789,"sun":0.607,"fri":1.022,"v":28539,"t":"주거형","tier":1,"dow":[27926,28537,28736,28329,29169,22515,17335]},{"n":"대치","l":["3호선"],"lat":37.494612,"lng":127.063642,"sat":0.771,"sun":0.475,"fri":1.041,"v":28422,"t":"주거형","tier":1,"dow":[28230,28394,27831,28313,29344,21922,13500]},{"n":"신정","l":["5호선"],"lat":37.524997,"lng":126.856191,"sat":0.701,"sun":0.501,"fri":1.006,"v":28172,"t":"주거형","tier":1,"dow":[27330,28323,28280,28411,28519,19751,14114]},{"n":"동인천","l":["경인선"],"lat":37.475276,"lng":126.632802,"sat":0.921,"sun":0.687,"fri":1.033,"v":28002,"t":"도심혼합형","tier":2,"dow":[26919,28111,28107,27897,28975,25787,19224]},{"n":"수락산","l":["7호선"],"lat":37.67785,"lng":127.055315,"sat":0.812,"sun":0.656,"fri":1.01,"v":27941,"t":"주거형","tier":1,"dow":[27153,27846,28257,28113,28340,22681,18328]},{"n":"서울숲","l":["분당선"],"lat":37.543617,"lng":127.044707,"sat":0.894,"sun":0.64,"fri":1.102,"v":27861,"t":"도심혼합형","tier":2,"dow":[27022,27337,26995,27788,30165,24903,17843]},{"n":"단대오거리","l":["8호선"],"lat":37.44521,"lng":127.156866,"sat":0.678,"sun":0.484,"fri":0.99,"v":27455,"t":"주거형","tier":1,"dow":[26883,27581,27793,27631,27389,18623,13288]},{"n":"언주","l":["9호선2~3단계"],"lat":37.507287,"lng":127.033868,"sat":0.559,"sun":0.35,"fri":1.002,"v":27418,"t":"주거형","tier":1,"dow":[26935,27559,27371,27651,27573,15335,9601]},{"n":"천왕","l":["7호선"],"lat":37.486637,"lng":126.838713,"sat":0.605,"sun":0.442,"fri":0.994,"v":27335,"t":"주거형","tier":1,"dow":[26934,27532,27574,27330,27306,16533,12069]},{"n":"돌곶이","l":["6호선"],"lat":37.610537,"lng":127.056431,"sat":0.632,"sun":0.545,"fri":1.005,"v":27175,"t":"주거형","tier":1,"dow":[26312,27067,27532,27477,27488,17168,14800]},{"n":"일원","l":["3호선"],"lat":37.483681,"lng":127.08439,"sat":0.489,"sun":0.379,"fri":0.99,"v":26848,"t":"업무·산업형","tier":0,"dow":[26607,27230,26809,26882,26715,13137,10165]},{"n":"동대입구","l":["3호선"],"lat":37.559052,"lng":127.005602,"sat":0.872,"sun":0.65,"fri":0.953,"v":26691,"t":"도심혼합형","tier":2,"dow":[25938,26324,27287,27979,25930,23271,17359]},{"n":"영등포시장","l":["5호선"],"lat":37.522669,"lng":126.905139,"sat":0.789,"sun":0.572,"fri":1.019,"v":26689,"t":"주거형","tier":1,"dow":[25681,26527,27068,26838,27330,21052,15268]},{"n":"양천향교","l":["9호선"],"lat":37.568381,"lng":126.841333,"sat":0.529,"sun":0.385,"fri":0.986,"v":26544,"t":"업무·산업형","tier":0,"dow":[26027,26598,26981,26732,26384,14044,10230]},{"n":"신풍","l":["7호선"],"lat":37.50008,"lng":126.90993,"sat":0.729,"sun":0.542,"fri":0.993,"v":26391,"t":"주거형","tier":1,"dow":[25613,26742,26750,26414,26438,19250,14304]},{"n":"양평","l":["5호선","중앙선"],"lat":37.525569,"lng":126.886129,"sat":0.633,"sun":0.476,"fri":1.008,"v":26228,"t":"주거형","tier":1,"dow":[25874,26273,26229,26300,26467,16593,12485]},{"n":"원당","l":["일산선"],"lat":37.653324,"lng":126.843041,"sat":0.762,"sun":0.548,"fri":1.015,"v":25810,"t":"주거형","tier":1,"dow":[25167,25766,25992,25872,26256,19658,14143]},{"n":"보라매","l":["7호선","신림선"],"lat":37.499872,"lng":126.920428,"sat":0.719,"sun":0.509,"fri":1.002,"v":25730,"t":"주거형","tier":1,"dow":[25078,26016,25974,25652,25933,18498,13084]},{"n":"효창공원앞","l":["6호선","경의선"],"lat":37.539233,"lng":126.961384,"sat":0.648,"sun":0.469,"fri":0.963,"v":25647,"t":"주거형","tier":1,"dow":[24483,25956,26138,26442,25219,16628,12026]},{"n":"이태원","l":["6호선"],"lat":37.534488,"lng":126.994302,"sat":1.367,"sun":0.869,"fri":1.353,"v":25605,"t":"상권형","tier":3,"dow":[22334,23554,24118,25171,32847,35008,22241]},{"n":"남성","l":["7호선"],"lat":37.484596,"lng":126.971251,"sat":0.681,"sun":0.502,"fri":1.0,"v":25509,"t":"주거형","tier":1,"dow":[25084,25643,25662,25533,25624,17376,12817]},{"n":"대곡","l":["일산선"],"lat":37.631626,"lng":126.811024,"sat":0.79,"sun":0.553,"fri":1.045,"v":25501,"t":"주거형","tier":1,"dow":[24276,25326,25209,26034,26659,20153,14107]},{"n":"중화","l":["7호선"],"lat":37.602545,"lng":127.079264,"sat":0.702,"sun":0.522,"fri":0.999,"v":25447,"t":"주거형","tier":1,"dow":[24592,25836,25766,25390,25650,17851,13292]},{"n":"화랑대","l":["6호선"],"lat":37.620064,"lng":127.084689,"sat":0.599,"sun":0.447,"fri":0.941,"v":25372,"t":"주거형","tier":1,"dow":[24550,25917,25909,26049,24436,15188,11342]},{"n":"강동구청","l":["8호선"],"lat":37.530341,"lng":127.120508,"sat":0.59,"sun":0.453,"fri":1.001,"v":25123,"t":"주거형","tier":1,"dow":[24620,25220,25207,25308,25260,14825,11368]},{"n":"원흥","l":["일산선"],"lat":37.650658,"lng":126.872642,"sat":0.695,"sun":0.536,"fri":1.012,"v":25027,"t":"주거형","tier":1,"dow":[24314,25178,25187,25034,25425,17387,13426]},{"n":"오류동","l":["경인선"],"lat":37.494526,"lng":126.845365,"sat":0.784,"sun":0.609,"fri":0.988,"v":24967,"t":"주거형","tier":1,"dow":[24380,25050,25503,25024,24881,19578,15194]},{"n":"아현","l":["2호선"],"lat":37.557345,"lng":126.956141,"sat":0.73,"sun":0.524,"fri":1.008,"v":24701,"t":"주거형","tier":1,"dow":[23868,24714,25104,24761,25059,18029,12940]},{"n":"광나루","l":["5호선"],"lat":37.545303,"lng":127.10357,"sat":0.814,"sun":0.646,"fri":1.013,"v":24657,"t":"주거형","tier":1,"dow":[23835,24672,25104,24566,25112,20074,15918]},{"n":"제물포","l":["경인선"],"lat":37.466769,"lng":126.656666,"sat":0.68,"sun":0.498,"fri":1.002,"v":24648,"t":"주거형","tier":1,"dow":[24204,24788,24739,24710,24801,16770,12271]},{"n":"금천구청","l":["경부선"],"lat":37.455626,"lng":126.89398,"sat":0.709,"sun":0.528,"fri":0.998,"v":24548,"t":"주거형","tier":1,"dow":[23704,24699,24923,24684,24731,17413,12960]},{"n":"대흥","l":["6호선"],"lat":37.547771,"lng":126.942069,"sat":0.631,"sun":0.448,"fri":0.968,"v":24454,"t":"주거형","tier":1,"dow":[23587,24759,24962,24883,24077,15440,10955]},{"n":"중곡","l":["7호선"],"lat":37.565923,"lng":127.08432,"sat":0.64,"sun":0.508,"fri":1.013,"v":24446,"t":"주거형","tier":1,"dow":[23866,24307,24736,24496,24826,15657,12424]},{"n":"상수","l":["6호선"],"lat":37.547716,"lng":126.922852,"sat":1.026,"sun":0.741,"fri":1.122,"v":24314,"t":"도심혼합형","tier":2,"dow":[22259,23427,24022,24829,27035,24947,18023]},{"n":"정왕","l":["안산선"],"lat":37.351735,"lng":126.742989,"sat":0.705,"sun":0.578,"fri":0.966,"v":24280,"t":"주거형","tier":1,"dow":[24263,24918,24105,24458,23657,17129,14023]},{"n":"대청","l":["3호선"],"lat":37.493514,"lng":127.079532,"sat":0.585,"sun":0.434,"fri":1.018,"v":24226,"t":"주거형","tier":1,"dow":[23703,24349,24165,24229,24687,14180,10507]},{"n":"흑석","l":["9호선"],"lat":37.50877,"lng":126.963708,"sat":0.594,"sun":0.393,"fri":0.972,"v":23980,"t":"주거형","tier":1,"dow":[23162,24220,24772,24070,23677,14250,9414]},{"n":"고덕","l":["5호선"],"lat":37.555004,"lng":127.154151,"sat":0.66,"sun":0.435,"fri":0.995,"v":23786,"t":"주거형","tier":1,"dow":[23329,23847,24071,23879,23807,15689,10354]},{"n":"샛강","l":["9호선","신림선"],"lat":37.517274,"lng":126.928422,"sat":0.425,"sun":0.318,"fri":0.999,"v":23721,"t":"업무·산업형","tier":0,"dow":[23534,23796,23716,23804,23754,10076,7550]},{"n":"오금","l":["3호선","5호선"],"lat":37.502129,"lng":127.128319,"sat":0.596,"sun":0.438,"fri":0.994,"v":23469,"t":"주거형","tier":1,"dow":[22972,23547,23660,23673,23494,13984,10270]},{"n":"거여","l":["5호선"],"lat":37.493105,"lng":127.14415,"sat":0.629,"sun":0.468,"fri":0.992,"v":23448,"t":"주거형","tier":1,"dow":[23002,23518,23751,23551,23420,14742,10971]},{"n":"일산","l":["경의선"],"lat":37.682077,"lng":126.769846,"sat":0.709,"sun":0.529,"fri":0.994,"v":23382,"t":"주거형","tier":1,"dow":[23071,23871,23140,23471,23357,16573,12376]},{"n":"먹골","l":["7호선"],"lat":37.610637,"lng":127.077725,"sat":0.767,"sun":0.549,"fri":1.018,"v":23161,"t":"주거형","tier":1,"dow":[22555,23185,23295,23151,23619,17768,12726]},{"n":"신정네거리","l":["2호선"],"lat":37.520074,"lng":126.852912,"sat":0.705,"sun":0.508,"fri":1.016,"v":23145,"t":"주거형","tier":1,"dow":[22445,23323,23292,23073,23594,16315,11764]},{"n":"백석","l":["일산선"],"lat":37.643114,"lng":126.78787,"sat":0.784,"sun":0.56,"fri":1.035,"v":23136,"t":"주거형","tier":1,"dow":[22517,22905,22823,23532,23905,18138,12956]},{"n":"송파","l":["8호선"],"lat":37.499703,"lng":127.112183,"sat":0.657,"sun":0.478,"fri":1.008,"v":22884,"t":"주거형","tier":1,"dow":[22336,22772,23061,23086,23167,15027,10930]},{"n":"보문","l":["6호선","우이신설선"],"lat":37.585274,"lng":127.019351,"sat":0.722,"sun":0.581,"fri":1.0,"v":22316,"t":"주거형","tier":1,"dow":[21555,22580,22585,22365,22499,16120,12973]},{"n":"방학","l":["경원선"],"lat":37.667503,"lng":127.044273,"sat":0.795,"sun":0.625,"fri":1.011,"v":22242,"t":"주거형","tier":1,"dow":[21711,22421,22507,22014,22556,17687,13896]},{"n":"장승배기","l":["7호선"],"lat":37.504898,"lng":126.93915,"sat":0.69,"sun":0.478,"fri":1.011,"v":22087,"t":"주거형","tier":1,"dow":[21790,22229,22100,21971,22344,15249,10563]},{"n":"광흥창","l":["6호선"],"lat":37.547456,"lng":126.931993,"sat":0.569,"sun":0.476,"fri":1.007,"v":22026,"t":"주거형","tier":1,"dow":[21419,21840,22344,22232,22297,12542,10475]},{"n":"대화","l":["일산선"],"lat":37.676087,"lng":126.747569,"sat":0.744,"sun":0.526,"fri":1.027,"v":21982,"t":"주거형","tier":1,"dow":[21263,21538,22070,22426,22615,16348,11562]},{"n":"남영","l":["경부선"],"lat":37.541021,"lng":126.9713,"sat":0.731,"sun":0.592,"fri":0.995,"v":21817,"t":"주거형","tier":1,"dow":[21058,21984,21989,22130,21925,15942,12914]},{"n":"한강진","l":["6호선"],"lat":37.539631,"lng":127.001725,"sat":1.114,"sun":0.775,"fri":1.098,"v":21703,"t":"도심혼합형","tier":2,"dow":[18778,21670,21928,22093,24045,24180,16826]},{"n":"망월사","l":["경원선"],"lat":37.709914,"lng":127.047455,"sat":0.642,"sun":0.511,"fri":0.824,"v":21696,"t":"주거형","tier":1,"dow":[21491,23020,23439,21791,18740,13937,11092]},{"n":"서울대벤처타운","l":["신림선"],"lat":37.472002,"lng":126.933935,"sat":0.798,"sun":0.616,"fri":1.012,"v":21549,"t":"주거형","tier":1,"dow":[21139,21593,21627,21537,21850,17187,13275]},{"n":"굽은다리","l":["5호선"],"lat":37.545477,"lng":127.142853,"sat":0.786,"sun":0.587,"fri":1.015,"v":21418,"t":"주거형","tier":1,"dow":[20637,21217,21840,21550,21848,16827,12579]},{"n":"복정","l":["8호선","분당선"],"lat":37.471052,"lng":127.126732,"sat":0.62,"sun":0.525,"fri":0.993,"v":21264,"t":"주거형","tier":1,"dow":[20291,21431,21628,21581,21388,13189,11162]},{"n":"옥수","l":["3호선","경원선"],"lat":37.541684,"lng":127.017269,"sat":0.804,"sun":0.592,"fri":1.025,"v":21209,"t":"주거형","tier":1,"dow":[20450,21221,21335,21248,21792,17057,12548]},{"n":"고려대","l":["6호선"],"lat":37.590508,"lng":127.036296,"sat":0.66,"sun":0.489,"fri":0.915,"v":21064,"t":"주거형","tier":1,"dow":[19832,21721,22040,21752,19978,13908,10300]},{"n":"명학","l":["경부선"],"lat":37.384653,"lng":126.935433,"sat":0.494,"sun":0.336,"fri":0.9,"v":20938,"t":"업무·산업형","tier":0,"dow":[19706,21629,22218,21522,19616,10336,7031]},{"n":"선유도","l":["9호선"],"lat":37.53802,"lng":126.893525,"sat":0.477,"sun":0.357,"fri":0.987,"v":20933,"t":"업무·산업형","tier":0,"dow":[20686,20908,21343,20935,20795,9981,7473]},{"n":"도농","l":["중앙선"],"lat":37.608806,"lng":127.161153,"sat":0.731,"sun":0.525,"fri":1.009,"v":20780,"t":"주거형","tier":1,"dow":[20383,20712,20834,20958,21014,15200,10916]},{"n":"증산","l":["6호선"],"lat":37.583876,"lng":126.909645,"sat":0.753,"sun":0.575,"fri":0.989,"v":20714,"t":"주거형","tier":1,"dow":[20077,20872,21055,20865,20704,15604,11913]},{"n":"길동","l":["5호선"],"lat":37.537801,"lng":127.140004,"sat":0.784,"sun":0.553,"fri":1.051,"v":20699,"t":"주거형","tier":1,"dow":[20429,20414,20683,20411,21557,16218,11446]},{"n":"계양","l":["경의선","공항철도 1호선"],"lat":37.571662,"lng":126.7363,"sat":0.758,"sun":0.567,"fri":1.014,"v":20540,"t":"주거형","tier":1,"dow":[20126,20434,20464,20823,20853,15577,11638]},{"n":"자양","l":["7호선"],"lat":37.53154,"lng":127.066704,"sat":1.179,"sun":0.986,"fri":1.164,"v":20436,"t":"상권형","tier":3,"dow":[19475,20469,19789,19324,23126,24086,20146]},{"n":"광운대","l":["경원선"],"lat":37.623632,"lng":127.061835,"sat":0.67,"sun":0.522,"fri":0.95,"v":20398,"t":"주거형","tier":1,"dow":[20054,20500,20887,20841,19708,13658,10645]},{"n":"주엽","l":["일산선"],"lat":37.670072,"lng":126.761334,"sat":0.747,"sun":0.507,"fri":1.025,"v":20323,"t":"주거형","tier":1,"dow":[19593,20292,20479,20366,20884,15173,10308]},{"n":"불암산","l":["4호선"],"lat":37.670272,"lng":127.079066,"sat":0.837,"sun":0.655,"fri":1.012,"v":20042,"t":"주거형","tier":1,"dow":[19496,20251,19973,20126,20363,16765,13137]},{"n":"보라매병원","l":["신림선"],"lat":37.49296,"lng":126.923496,"sat":0.4,"sun":0.279,"fri":0.898,"v":19945,"t":"업무·산업형","tier":0,"dow":[20109,20698,20311,20258,18349,7983,5566]},{"n":"중동","l":["경인선"],"lat":37.486562,"lng":126.764843,"sat":0.754,"sun":0.56,"fri":1.001,"v":19916,"t":"주거형","tier":1,"dow":[19518,19889,20058,20082,20035,15014,11147]},{"n":"삼성중앙","l":["9호선2~3단계"],"lat":37.513011,"lng":127.053282,"sat":0.42,"sun":0.267,"fri":0.991,"v":19654,"t":"업무·산업형","tier":0,"dow":[19414,19775,19638,19870,19576,8247,5255]},{"n":"하남시청","l":["5호선"],"lat":37.54205,"lng":127.20612,"sat":0.812,"sun":0.574,"fri":1.027,"v":19393,"t":"주거형","tier":1,"dow":[19053,19332,19619,19086,19876,15755,11122]},{"n":"몽촌토성","l":["8호선"],"lat":37.517409,"lng":127.112359,"sat":0.812,"sun":0.577,"fri":1.035,"v":19190,"t":"주거형","tier":1,"dow":[18409,19101,19309,19237,19894,15577,11073]},{"n":"남위례","l":["8호선"],"lat":37.4624,"lng":127.13977,"sat":0.673,"sun":0.449,"fri":1.021,"v":18970,"t":"주거형","tier":1,"dow":[18284,18896,19093,19131,19445,12774,8517]},{"n":"삼전","l":["9호선2~3단계"],"lat":37.504738,"lng":127.088025,"sat":0.686,"sun":0.509,"fri":1.009,"v":18888,"t":"주거형","tier":1,"dow":[18574,18722,19178,18866,19102,12954,9612]},{"n":"봉화산","l":["6호선"],"lat":37.617283,"lng":127.091401,"sat":0.622,"sun":0.467,"fri":0.987,"v":18846,"t":"주거형","tier":1,"dow":[18470,18982,19040,18984,18754,11731,8805]},{"n":"신이문","l":["경원선"],"lat":37.601854,"lng":127.067325,"sat":0.731,"sun":0.571,"fri":0.996,"v":18845,"t":"주거형","tier":1,"dow":[18597,18944,18925,18910,18853,13769,10756]},{"n":"명일","l":["5호선"],"lat":37.55137,"lng":127.143999,"sat":0.715,"sun":0.611,"fri":1.029,"v":18712,"t":"주거형","tier":1,"dow":[18070,18551,19192,18460,19287,13375,11424]},{"n":"경기광주","l":["경강선"],"lat":37.399907,"lng":127.25263,"sat":0.687,"sun":0.5,"fri":1.019,"v":18663,"t":"주거형","tier":1,"dow":[18257,18753,18578,18694,19034,12818,9324]},{"n":"증미","l":["9호선"],"lat":37.557402,"lng":126.861939,"sat":0.437,"sun":0.338,"fri":0.966,"v":18612,"t":"업무·산업형","tier":0,"dow":[18537,18737,18880,18758,18148,8128,6289]},{"n":"부개","l":["경인선"],"lat":37.488418,"lng":126.74109,"sat":0.764,"sun":0.572,"fri":1.004,"v":18297,"t":"주거형","tier":1,"dow":[18020,18349,18256,18439,18423,13972,10468]},{"n":"마두","l":["일산선"],"lat":37.652206,"lng":126.77762,"sat":0.658,"sun":0.436,"fri":1.017,"v":18239,"t":"주거형","tier":1,"dow":[17850,18087,18552,18142,18568,12009,7959]},{"n":"독립문","l":["3호선"],"lat":37.574571,"lng":126.957748,"sat":0.93,"sun":0.659,"fri":1.027,"v":17912,"t":"도심혼합형","tier":2,"dow":[16895,18103,18068,17959,18536,16661,11808]},{"n":"인하대","l":["수인선"],"lat":37.448493,"lng":126.649619,"sat":0.597,"sun":0.432,"fri":0.92,"v":17887,"t":"주거형","tier":1,"dow":[17584,18303,18309,18379,16862,10670,7730]},{"n":"소사","l":["경인선"],"lat":37.482753,"lng":126.79544,"sat":0.852,"sun":0.62,"fri":0.98,"v":17825,"t":"도심혼합형","tier":2,"dow":[17657,17990,17928,17955,17598,15193,11050]},{"n":"경찰병원","l":["3호선"],"lat":37.495918,"lng":127.12454,"sat":0.551,"sun":0.39,"fri":0.994,"v":17749,"t":"주거형","tier":1,"dow":[17773,17732,17838,17739,17662,9778,6929]},{"n":"석수","l":["경부선"],"lat":37.435047,"lng":126.902295,"sat":0.768,"sun":0.575,"fri":0.993,"v":17714,"t":"주거형","tier":1,"dow":[17174,17854,17907,17880,17756,13599,10185]},{"n":"금호","l":["3호선"],"lat":37.548034,"lng":127.015872,"sat":0.743,"sun":0.557,"fri":1.019,"v":17693,"t":"주거형","tier":1,"dow":[17103,17743,17741,17783,18096,13140,9857]},{"n":"청라국제도시","l":["공항철도 1호선"],"lat":37.556409,"lng":126.624648,"sat":0.687,"sun":0.504,"fri":1.03,"v":17495,"t":"주거형","tier":1,"dow":[17005,17375,17434,17652,18011,12015,8810]},{"n":"방이","l":["5호선"],"lat":37.508857,"lng":127.126133,"sat":0.76,"sun":0.608,"fri":1.023,"v":17440,"t":"주거형","tier":1,"dow":[16576,17344,17537,17779,17963,13249,10603]},{"n":"지축","l":["3호선","일산선"],"lat":37.648033,"lng":126.913917,"sat":0.694,"sun":0.531,"fri":1.006,"v":17371,"t":"주거형","tier":1,"dow":[16964,17330,17478,17536,17548,12053,9217]},{"n":"행당","l":["5호선"],"lat":37.557322,"lng":127.029476,"sat":0.679,"sun":0.517,"fri":1.001,"v":17249,"t":"주거형","tier":1,"dow":[16833,17167,17414,17464,17370,11708,8914]},{"n":"오이도","l":["안산선"],"lat":37.362357,"lng":126.738714,"sat":0.945,"sun":0.683,"fri":1.039,"v":17036,"t":"도심혼합형","tier":2,"dow":[16733,16778,16937,17132,17602,16105,11629]},{"n":"행신","l":["경의선"],"lat":37.612102,"lng":126.834146,"sat":0.7,"sun":0.54,"fri":1.025,"v":17012,"t":"주거형","tier":1,"dow":[16616,17127,16832,17052,17432,11912,9191]},{"n":"백마","l":["경의선"],"lat":37.658239,"lng":126.794461,"sat":0.663,"sun":0.485,"fri":1.009,"v":16918,"t":"주거형","tier":1,"dow":[16625,17041,16886,16937,17102,11212,8213]},{"n":"석촌고분","l":["9호선2~3단계"],"lat":37.502558,"lng":127.097033,"sat":0.703,"sun":0.532,"fri":1.018,"v":16879,"t":"주거형","tier":1,"dow":[16683,16712,16890,16959,17150,11870,8987]},{"n":"탄현","l":["경의선"],"lat":37.694023,"lng":126.761086,"sat":0.752,"sun":0.553,"fri":1.01,"v":16755,"t":"주거형","tier":1,"dow":[16488,16848,16679,16818,16942,12594,9258]},{"n":"운정","l":["경의선"],"lat":37.725826,"lng":126.767257,"sat":0.815,"sun":0.601,"fri":1.032,"v":16728,"t":"주거형","tier":1,"dow":[16352,16731,16594,16741,17222,13627,10053]},{"n":"구리","l":["중앙선"],"lat":37.603392,"lng":127.143869,"sat":0.88,"sun":0.635,"fri":1.039,"v":16692,"t":"도심혼합형","tier":2,"dow":[16139,16840,16517,16649,17317,14689,10594]},{"n":"망우","l":["중앙선"],"lat":37.59955,"lng":127.091909,"sat":0.867,"sun":0.645,"fri":1.04,"v":16633,"t":"도심혼합형","tier":2,"dow":[16202,16588,16590,16543,17244,14424,10734]},{"n":"구일","l":["경인선"],"lat":37.496756,"lng":126.870793,"sat":0.689,"sun":0.792,"fri":0.949,"v":16632,"t":"주거형","tier":1,"dow":[16200,16872,17096,16897,16094,11465,13177]},{"n":"야당","l":["경의선"],"lat":37.712327,"lng":126.761356,"sat":0.886,"sun":0.658,"fri":1.068,"v":16613,"t":"도심혼합형","tier":2,"dow":[16078,16211,16515,16681,17583,14720,10935]},{"n":"잠원","l":["3호선"],"lat":37.512759,"lng":127.01122,"sat":0.696,"sun":0.487,"fri":1.017,"v":16529,"t":"주거형","tier":1,"dow":[16156,16502,16513,16644,16829,11496,8048]},{"n":"구산","l":["6호선"],"lat":37.611377,"lng":126.91727,"sat":0.727,"sun":0.524,"fri":1.007,"v":16523,"t":"주거형","tier":1,"dow":[16156,16590,16645,16523,16703,12007,8656]},{"n":"월계","l":["경원선"],"lat":37.633212,"lng":127.058831,"sat":0.636,"sun":0.493,"fri":0.928,"v":16449,"t":"주거형","tier":1,"dow":[15895,17086,16772,16823,15669,10460,8101]},{"n":"선바위","l":["과천선"],"lat":37.451673,"lng":127.002303,"sat":0.673,"sun":0.507,"fri":1.039,"v":16396,"t":"주거형","tier":1,"dow":[15710,16474,16218,16532,17048,11034,8315]},{"n":"청구","l":["5호선","6호선"],"lat":37.560608,"lng":127.013986,"sat":0.664,"sun":0.494,"fri":1.02,"v":16391,"t":"주거형","tier":1,"dow":[16008,16169,16447,16595,16739,10881,8102]},{"n":"양천구청","l":["2호선"],"lat":37.512398,"lng":126.865819,"sat":0.636,"sun":0.482,"fri":1.006,"v":16088,"t":"주거형","tier":1,"dow":[15564,16119,16328,16143,16286,10239,7758]},{"n":"방화","l":["5호선"],"lat":37.577446,"lng":126.812741,"sat":0.713,"sun":0.54,"fri":1.014,"v":15937,"t":"주거형","tier":1,"dow":[15581,16009,16080,15826,16192,11357,8600]},{"n":"신방화","l":["9호선"],"lat":37.567532,"lng":126.816601,"sat":0.67,"sun":0.524,"fri":1.003,"v":15842,"t":"주거형","tier":1,"dow":[15447,15817,16038,15926,15982,10609,8307]},{"n":"마천","l":["5호선"],"lat":37.49499,"lng":127.152781,"sat":0.681,"sun":0.533,"fri":0.991,"v":15793,"t":"주거형","tier":1,"dow":[15584,15863,15992,15793,15733,10755,8417]},{"n":"정발산","l":["일산선"],"lat":37.659477,"lng":126.773359,"sat":0.904,"sun":0.726,"fri":1.088,"v":15734,"t":"도심혼합형","tier":2,"dow":[14404,15490,15975,15694,17110,14222,11424]},{"n":"관악","l":["경부선"],"lat":37.419232,"lng":126.908706,"sat":0.816,"sun":0.665,"fri":0.994,"v":15643,"t":"주거형","tier":1,"dow":[15189,15788,15809,15745,15686,12762,10403]},{"n":"암사역사공원","l":["8호선"],"lat":37.55695,"lng":127.13702,"sat":0.632,"sun":0.47,"fri":0.993,"v":15593,"t":"주거형","tier":1,"dow":[15433,15636,15665,15680,15550,9858,7321]},{"n":"애오개","l":["5호선"],"lat":37.553736,"lng":126.95682,"sat":0.606,"sun":0.431,"fri":1.0,"v":15474,"t":"주거형","tier":1,"dow":[14906,15508,15698,15649,15612,9371,6672]},{"n":"상월곡","l":["6호선"],"lat":37.606377,"lng":127.048491,"sat":0.582,"sun":0.505,"fri":0.914,"v":15427,"t":"주거형","tier":1,"dow":[14907,15705,15746,16245,14533,8979,7785]},{"n":"반포","l":["7호선"],"lat":37.508178,"lng":127.011727,"sat":0.777,"sun":0.54,"fri":1.048,"v":15379,"t":"주거형","tier":1,"dow":[14701,15145,15536,15411,16103,11946,8309]},{"n":"양주","l":["경원선"],"lat":37.774381,"lng":127.044708,"sat":0.896,"sun":0.702,"fri":0.996,"v":15302,"t":"도심혼합형","tier":2,"dow":[15249,15410,15183,15393,15274,13705,10737]},{"n":"군포","l":["경부선"],"lat":37.35356,"lng":126.948462,"sat":0.553,"sun":0.387,"fri":1.0,"v":15247,"t":"주거형","tier":1,"dow":[15093,15291,15309,15257,15288,8433,5896]},{"n":"백운","l":["경인선"],"lat":37.483664,"lng":126.707704,"sat":0.773,"sun":0.584,"fri":1.016,"v":15239,"t":"주거형","tier":1,"dow":[14863,15242,15386,15193,15511,11778,8902]},{"n":"개롱","l":["5호선"],"lat":37.498079,"lng":127.13482,"sat":0.664,"sun":0.498,"fri":1.021,"v":15142,"t":"주거형","tier":1,"dow":[14771,15033,15320,15118,15471,10060,7544]},{"n":"신금호","l":["5호선"],"lat":37.554548,"lng":127.020331,"sat":0.66,"sun":0.481,"fri":1.015,"v":15050,"t":"주거형","tier":1,"dow":[14750,15080,15061,15062,15297,9938,7239]},{"n":"평내호평","l":["경춘선"],"lat":37.653225,"lng":127.244493,"sat":0.724,"sun":0.506,"fri":1.009,"v":14782,"t":"주거형","tier":1,"dow":[14667,14829,14681,14818,14915,10706,7484]},{"n":"산성","l":["8호선"],"lat":37.457122,"lng":127.149908,"sat":0.734,"sun":0.512,"fri":0.983,"v":14509,"t":"주거형","tier":1,"dow":[14228,14609,14696,14617,14396,10655,7434]},{"n":"이매","l":["경강선","분당선"],"lat":37.395371,"lng":127.128248,"sat":0.741,"sun":0.65,"fri":1.028,"v":14470,"t":"주거형","tier":1,"dow":[13893,14326,14769,14445,14917,10723,9398]},{"n":"가능","l":["경원선"],"lat":37.748577,"lng":127.044213,"sat":0.788,"sun":0.592,"fri":1.02,"v":14366,"t":"주거형","tier":1,"dow":[14152,14409,14409,14227,14635,11322,8506]},{"n":"하남검단산","l":["5호선"],"lat":37.53972,"lng":127.22345,"sat":0.955,"sun":0.765,"fri":1.038,"v":14104,"t":"도심혼합형","tier":2,"dow":[13685,13955,14166,14107,14610,13465,10788]},{"n":"금촌","l":["경의선"],"lat":37.766217,"lng":126.774644,"sat":0.93,"sun":0.709,"fri":1.071,"v":13998,"t":"도심혼합형","tier":2,"dow":[13788,13872,13829,13719,14785,13016,9929]},{"n":"북한산보국문","l":["우이신설선"],"lat":37.612072,"lng":127.008251,"sat":0.752,"sun":0.609,"fri":0.979,"v":13925,"t":"주거형","tier":1,"dow":[13408,14112,14233,14046,13829,10475,8482]},{"n":"풍산","l":["경의선"],"lat":37.672346,"lng":126.786243,"sat":0.84,"sun":0.655,"fri":1.017,"v":13798,"t":"주거형","tier":1,"dow":[13371,13941,13612,13984,14085,11586,9042]},{"n":"송파나루","l":["9호선2~3단계"],"lat":37.510372,"lng":127.112216,"sat":0.843,"sun":0.613,"fri":1.075,"v":13702,"t":"주거형","tier":1,"dow":[13094,13504,13556,13739,14620,11554,8404]},{"n":"개화산","l":["5호선"],"lat":37.572399,"lng":126.806171,"sat":0.689,"sun":0.51,"fri":0.991,"v":13659,"t":"주거형","tier":1,"dow":[13476,13716,13880,13609,13615,9408,6964]},{"n":"송정","l":["5호선"],"lat":37.561184,"lng":126.811973,"sat":0.816,"sun":0.612,"fri":1.038,"v":13646,"t":"주거형","tier":1,"dow":[13381,13557,13641,13558,14095,11130,8345]},{"n":"검암","l":["경의선","공항철도 1호선"],"lat":37.569098,"lng":126.674007,"sat":0.712,"sun":0.54,"fri":1.031,"v":13634,"t":"주거형","tier":1,"dow":[13427,13669,13508,13566,13999,9704,7366]},{"n":"강일","l":["5호선"],"lat":37.55749,"lng":127.17593,"sat":0.7,"sun":0.512,"fri":0.994,"v":13619,"t":"주거형","tier":1,"dow":[13271,13801,13787,13599,13640,9528,6971]},{"n":"마장","l":["5호선"],"lat":37.5661,"lng":127.042973,"sat":0.681,"sun":0.517,"fri":1.014,"v":13527,"t":"주거형","tier":1,"dow":[12941,13549,13539,13795,13815,9207,6996]},{"n":"판교","l":["경강선"],"lat":37.394761,"lng":127.111217,"sat":0.636,"sun":0.501,"fri":1.02,"v":13523,"t":"주거형","tier":1,"dow":[13125,13513,13442,13708,13827,8598,6774]},{"n":"가좌","l":["경의선"],"lat":37.568491,"lng":126.915487,"sat":0.72,"sun":0.539,"fri":1.006,"v":13335,"t":"주거형","tier":1,"dow":[13075,13429,13439,13271,13464,9604,7188]},{"n":"대모산입구","l":["분당선"],"lat":37.491373,"lng":127.07272,"sat":0.622,"sun":0.451,"fri":1.0,"v":13105,"t":"주거형","tier":1,"dow":[12674,13213,13227,13195,13217,8147,5910]},{"n":"솔샘","l":["우이신설선"],"lat":37.620238,"lng":127.013626,"sat":0.671,"sun":0.518,"fri":0.995,"v":13019,"t":"주거형","tier":1,"dow":[12779,13096,13176,13013,13032,8731,6747]},{"n":"도봉","l":["경원선"],"lat":37.679563,"lng":127.045595,"sat":0.732,"sun":0.578,"fri":1.003,"v":12991,"t":"주거형","tier":1,"dow":[12503,13186,13078,13050,13139,9510,7509]},{"n":"용마산","l":["7호선"],"lat":37.573647,"lng":127.086727,"sat":0.777,"sun":0.585,"fri":0.999,"v":12858,"t":"주거형","tier":1,"dow":[12585,12856,12994,12943,12915,9993,7521]},{"n":"인천논현","l":["수인선"],"lat":37.400614,"lng":126.722478,"sat":0.8,"sun":0.549,"fri":1.031,"v":12666,"t":"주거형","tier":1,"dow":[12416,12568,12679,12647,13024,10131,6957]},{"n":"간석","l":["경인선"],"lat":37.464737,"lng":126.694181,"sat":0.808,"sun":0.587,"fri":1.01,"v":12466,"t":"주거형","tier":1,"dow":[12302,12476,12441,12511,12601,10077,7323]},{"n":"신흥","l":["8호선"],"lat":37.440918,"lng":127.147564,"sat":0.814,"sun":0.599,"fri":1.04,"v":12298,"t":"주거형","tier":1,"dow":[12096,12120,12331,12227,12720,10013,7365]},{"n":"덕소","l":["중앙선"],"lat":37.586781,"lng":127.208832,"sat":0.835,"sun":0.619,"fri":1.01,"v":12108,"t":"주거형","tier":1,"dow":[12017,12158,12052,12088,12226,10107,7491]},{"n":"수진","l":["8호선"],"lat":37.437428,"lng":127.140722,"sat":0.769,"sun":0.625,"fri":1.029,"v":12033,"t":"주거형","tier":1,"dow":[11771,11683,12672,11677,12361,9247,7518]},{"n":"중랑","l":["중앙선"],"lat":37.594917,"lng":127.076116,"sat":0.831,"sun":0.633,"fri":1.022,"v":11981,"t":"주거형","tier":1,"dow":[11691,11996,12006,11961,12251,9952,7584]},{"n":"녹사평","l":["6호선"],"lat":37.534675,"lng":126.986695,"sat":1.217,"sun":0.79,"fri":1.166,"v":11674,"t":"상권형","tier":3,"dow":[10504,11138,11652,11678,13398,14209,9223]},{"n":"원종","l":["서해선"],"lat":37.5239,"lng":126.8049,"sat":0.852,"sun":0.608,"fri":1.019,"v":11544,"t":"도심혼합형","tier":2,"dow":[11243,11533,11485,11680,11783,9838,7016]},{"n":"과천","l":["과천선"],"lat":37.433021,"lng":126.996568,"sat":0.799,"sun":0.614,"fri":1.018,"v":11382,"t":"주거형","tier":1,"dow":[10866,11456,11480,11445,11664,9097,6989]},{"n":"신반포","l":["9호선"],"lat":37.503415,"lng":126.995925,"sat":0.792,"sun":0.568,"fri":1.025,"v":10897,"t":"주거형","tier":1,"dow":[10275,10716,10998,11236,11261,8632,6187]},{"n":"금릉","l":["경의선"],"lat":37.751322,"lng":126.765347,"sat":0.823,"sun":0.597,"fri":1.038,"v":10817,"t":"주거형","tier":1,"dow":[10692,10717,10743,10783,11152,8903,6453]},{"n":"소래포구","l":["수인선"],"lat":37.40095,"lng":126.733522,"sat":1.061,"sun":0.803,"fri":1.023,"v":10799,"t":"도심혼합형","tier":2,"dow":[10406,10977,10565,10966,11082,11459,8672]},{"n":"당곡","l":["신림선"],"lat":37.4903,"lng":126.927513,"sat":0.707,"sun":0.554,"fri":1.012,"v":10795,"t":"주거형","tier":1,"dow":[10632,10837,10762,10814,10933,7635,5982]},{"n":"둔촌오륜","l":["9호선2~3단계"],"lat":37.519683,"lng":127.137989,"sat":0.612,"sun":0.499,"fri":0.993,"v":10549,"t":"주거형","tier":1,"dow":[10372,10484,10634,10716,10542,6453,5260]},{"n":"하남풍산","l":["5호선"],"lat":37.552034,"lng":127.203864,"sat":0.693,"sun":0.632,"fri":1.016,"v":10548,"t":"주거형","tier":1,"dow":[10316,10644,10473,10577,10730,7307,6666]},{"n":"연수","l":["수인선"],"lat":37.417804,"lng":126.67894,"sat":0.904,"sun":0.689,"fri":1.084,"v":10383,"t":"도심혼합형","tier":2,"dow":[10083,10232,10237,10255,11107,9384,7151]},{"n":"정릉","l":["우이신설선"],"lat":37.603133,"lng":127.013396,"sat":0.742,"sun":0.598,"fri":0.994,"v":10381,"t":"주거형","tier":1,"dow":[10026,10503,10424,10532,10424,7702,6206]},{"n":"신목동","l":["9호선"],"lat":37.544277,"lng":126.88308,"sat":0.56,"sun":0.424,"fri":0.98,"v":10265,"t":"주거형","tier":1,"dow":[9968,10395,10376,10403,10182,5747,4348]},{"n":"노들","l":["9호선"],"lat":37.512887,"lng":126.953222,"sat":0.726,"sun":0.613,"fri":0.995,"v":10163,"t":"주거형","tier":1,"dow":[9868,10243,10319,10190,10197,7375,6233]},{"n":"숭의","l":["수인선"],"lat":37.460789,"lng":126.638297,"sat":0.695,"sun":0.509,"fri":0.992,"v":9989,"t":"주거형","tier":1,"dow":[9870,9915,10120,10084,9959,6938,5081]},{"n":"원인재","l":["수인선"],"lat":37.413049,"lng":126.686648,"sat":0.833,"sun":0.636,"fri":1.035,"v":9968,"t":"주거형","tier":1,"dow":[9718,9870,10003,9958,10294,8302,6343]},{"n":"가오리","l":["우이신설선"],"lat":37.641537,"lng":127.016789,"sat":0.727,"sun":0.562,"fri":0.991,"v":9850,"t":"주거형","tier":1,"dow":[9632,9974,9891,9914,9840,7159,5532]},{"n":"녹양","l":["경원선"],"lat":37.75938,"lng":127.042292,"sat":0.814,"sun":0.613,"fri":1.003,"v":9749,"t":"주거형","tier":1,"dow":[9638,9763,9751,9798,9797,7939,5975]},{"n":"능곡","l":["경의선"],"lat":37.618808,"lng":126.820783,"sat":0.783,"sun":0.584,"fri":1.004,"v":9723,"t":"주거형","tier":1,"dow":[9471,9875,9766,9688,9818,7618,5679]},{"n":"무악재","l":["3호선"],"lat":37.582299,"lng":126.950291,"sat":0.706,"sun":0.499,"fri":0.997,"v":9681,"t":"주거형","tier":1,"dow":[9431,9757,9756,9739,9725,6838,4829]},{"n":"역촌","l":["6호선"],"lat":37.606021,"lng":126.922744,"sat":0.711,"sun":0.555,"fri":0.995,"v":9573,"t":"주거형","tier":1,"dow":[9382,9617,9645,9637,9588,6804,5317]},{"n":"사평","l":["9호선"],"lat":37.504206,"lng":127.015259,"sat":0.652,"sun":0.459,"fri":1.012,"v":9498,"t":"주거형","tier":1,"dow":[9203,9542,9488,9602,9659,6192,4360]},{"n":"개포동","l":["분당선"],"lat":37.489116,"lng":127.06614,"sat":0.647,"sun":0.519,"fri":1.031,"v":9477,"t":"주거형","tier":1,"dow":[9121,9305,9735,9437,9789,6134,4923]},{"n":"녹천","l":["경원선"],"lat":37.644799,"lng":127.051269,"sat":0.71,"sun":0.578,"fri":0.982,"v":9399,"t":"주거형","tier":1,"dow":[9114,9461,9582,9493,9345,6672,5432]},{"n":"호구포","l":["수인선"],"lat":37.401637,"lng":126.708627,"sat":0.592,"sun":0.492,"fri":0.995,"v":9333,"t":"주거형","tier":1,"dow":[9183,9396,9448,9300,9338,5528,4588]},{"n":"4.19민주묘지","l":["우이신설선"],"lat":37.649502,"lng":127.013684,"sat":0.622,"sun":0.499,"fri":0.799,"v":9146,"t":"주거형","tier":1,"dow":[9448,9802,9372,9481,7628,5691,4562]},{"n":"월드컵경기장","l":["6호선"],"lat":37.569532,"lng":126.899298,"sat":1.526,"sun":0.968,"fri":1.034,"v":8742,"t":"상권형","tier":3,"dow":[8264,8496,9097,8768,9085,13336,8460]},{"n":"동작","l":["4호선","9호선"],"lat":37.502878,"lng":126.978153,"sat":1.067,"sun":0.72,"fri":1.041,"v":8663,"t":"도심혼합형","tier":2,"dow":[7785,8694,8934,8751,9151,9244,6241]},{"n":"도화","l":["경인선"],"lat":37.46607,"lng":126.668672,"sat":0.768,"sun":0.599,"fri":1.007,"v":8575,"t":"주거형","tier":1,"dow":[8365,8559,8705,8575,8670,6583,5135]},{"n":"화계","l":["우이신설선"],"lat":37.634133,"lng":127.017511,"sat":0.722,"sun":0.617,"fri":0.996,"v":8297,"t":"주거형","tier":1,"dow":[8070,8399,8335,8354,8326,5994,5121]},{"n":"구룡","l":["분당선"],"lat":37.486839,"lng":127.058856,"sat":0.615,"sun":0.433,"fri":0.98,"v":8208,"t":"주거형","tier":1,"dow":[7969,8341,8439,8149,8146,5046,3556]},{"n":"한남","l":["경원선"],"lat":37.52943,"lng":127.009169,"sat":0.663,"sun":0.446,"fri":1.044,"v":8104,"t":"주거형","tier":1,"dow":[7855,8011,8074,8146,8435,5374,3614]},{"n":"창신","l":["6호선"],"lat":37.579661,"lng":127.015241,"sat":0.593,"sun":0.47,"fri":0.943,"v":8067,"t":"주거형","tier":1,"dow":[7769,8100,8365,8316,7788,4780,3788]},{"n":"한국항공대","l":["경의선"],"lat":37.602888,"lng":126.868387,"sat":0.373,"sun":0.304,"fri":0.811,"v":7704,"t":"업무·산업형","tier":0,"dow":[7969,8097,8315,7640,6500,2871,2345]},{"n":"서울지방병무청","l":["신림선"],"lat":37.506046,"lng":126.922708,"sat":0.679,"sun":0.543,"fri":1.006,"v":7660,"t":"주거형","tier":1,"dow":[7498,7657,7738,7672,7737,5200,4158]},{"n":"도원","l":["경인선"],"lat":37.468446,"lng":126.642706,"sat":0.704,"sun":0.536,"fri":1.023,"v":7578,"t":"주거형","tier":1,"dow":[7370,7534,7597,7630,7761,5336,4060]},{"n":"서원","l":["신림선"],"lat":37.478234,"lng":126.933037,"sat":0.758,"sun":0.622,"fri":1.001,"v":7563,"t":"주거형","tier":1,"dow":[7433,7596,7591,7597,7600,5731,4707]},{"n":"광명","l":["경부선"],"lat":37.416182,"lng":126.884466,"sat":0.864,"sun":0.707,"fri":1.131,"v":7523,"t":"도심혼합형","tier":2,"dow":[7402,7282,7211,7450,8269,6502,5317]},{"n":"양원","l":["중앙선"],"lat":37.606596,"lng":127.107906,"sat":0.63,"sun":0.475,"fri":1.002,"v":7507,"t":"주거형","tier":1,"dow":[7397,7469,7606,7521,7544,4729,3569]},{"n":"수색","l":["경의선"],"lat":37.580842,"lng":126.895611,"sat":0.608,"sun":0.389,"fri":0.948,"v":7445,"t":"주거형","tier":1,"dow":[7280,7533,7519,7703,7191,4524,2899]},{"n":"퇴계원","l":["경춘선"],"lat":37.648311,"lng":127.143952,"sat":0.732,"sun":0.604,"fri":1.021,"v":7329,"t":"주거형","tier":1,"dow":[7252,7181,7410,7343,7461,5363,4426]},{"n":"한성백제","l":["9호선2~3단계"],"lat":37.516404,"lng":127.116503,"sat":0.814,"sun":0.621,"fri":1.043,"v":7322,"t":"주거형","tier":1,"dow":[7021,7314,7371,7273,7634,5958,4546]},{"n":"용답","l":["2호선"],"lat":37.561904,"lng":127.050899,"sat":0.735,"sun":0.612,"fri":0.985,"v":7022,"t":"주거형","tier":1,"dow":[6804,7170,7152,6987,6998,5160,4296]},{"n":"관악산","l":["신림선"],"lat":37.469102,"lng":126.945064,"sat":1.124,"sun":1.065,"fri":0.983,"v":6970,"t":"도심혼합형","tier":2,"dow":[6526,7087,7271,6979,6990,7837,7422]},{"n":"강매","l":["경의선"],"lat":37.612314,"lng":126.843223,"sat":0.643,"sun":0.473,"fri":0.971,"v":6818,"t":"주거형","tier":1,"dow":[6750,6911,6906,6840,6685,4382,3228]},{"n":"신내","l":["6호선","경춘선"],"lat":37.612887,"lng":127.103218,"sat":0.587,"sun":0.454,"fri":0.996,"v":6716,"t":"주거형","tier":1,"dow":[6566,6808,6749,6726,6731,3945,3048]},{"n":"월곶","l":["수인선"],"lat":37.391769,"lng":126.742699,"sat":0.781,"sun":0.608,"fri":0.945,"v":6553,"t":"주거형","tier":1,"dow":[6044,6213,7051,7054,6403,5115,3986]},{"n":"부천종합운동장","l":["서해선"],"lat":37.50538,"lng":126.797337,"sat":0.631,"sun":0.467,"fri":0.999,"v":6520,"t":"주거형","tier":1,"dow":[6351,6530,6518,6643,6558,4113,3044]},{"n":"공항시장","l":["9호선"],"lat":37.563726,"lng":126.810678,"sat":0.739,"sun":0.609,"fri":1.011,"v":6429,"t":"주거형","tier":1,"dow":[6225,6460,6461,6465,6536,4754,3918]},{"n":"삼양사거리","l":["우이신설선"],"lat":37.621337,"lng":127.020473,"sat":0.775,"sun":0.627,"fri":1.009,"v":6199,"t":"주거형","tier":1,"dow":[5999,6186,6246,6275,6291,4806,3886]},{"n":"대공원","l":["과천선"],"lat":37.435675,"lng":127.006523,"sat":2.59,"sun":1.763,"fri":1.188,"v":6075,"t":"여가·관광형","tier":4,"dow":[4938,5904,6341,5979,7216,15738,10713]},{"n":"북한산우이","l":["우이신설선"],"lat":37.662909,"lng":127.012706,"sat":1.339,"sun":1.227,"fri":1.022,"v":5966,"t":"상권형","tier":3,"dow":[5749,6102,6002,5860,6118,7990,7321]},{"n":"독바위","l":["6호선"],"lat":37.618456,"lng":126.933031,"sat":0.775,"sun":0.59,"fri":0.989,"v":5940,"t":"주거형","tier":1,"dow":[5817,5961,5993,6010,5920,4601,3504]},{"n":"보라매공원","l":["신림선"],"lat":37.495569,"lng":126.918083,"sat":0.61,"sun":0.465,"fri":0.98,"v":5884,"t":"주거형","tier":1,"dow":[5743,6084,5813,5953,5829,3587,2734]},{"n":"갈매","l":["경춘선"],"lat":37.634118,"lng":127.114757,"sat":0.657,"sun":0.502,"fri":1.022,"v":5868,"t":"주거형","tier":1,"dow":[5720,5808,5880,5930,6004,3856,2945]},{"n":"도심","l":["중앙선"],"lat":37.579622,"lng":127.222672,"sat":0.69,"sun":0.503,"fri":0.983,"v":5868,"t":"주거형","tier":1,"dow":[5773,5951,5904,5896,5816,4050,2949]},{"n":"솔밭공원","l":["우이신설선"],"lat":37.65603,"lng":127.013273,"sat":0.755,"sun":0.6,"fri":1.002,"v":5800,"t":"주거형","tier":1,"dow":[5624,5812,5897,5817,5851,4381,3478]},{"n":"삼양","l":["우이신설선"],"lat":37.626914,"lng":127.018106,"sat":0.746,"sun":0.584,"fri":0.998,"v":5795,"t":"주거형","tier":1,"dow":[5733,5818,5833,5789,5801,4320,3385]},{"n":"송도","l":["수인선"],"lat":37.428514,"lng":126.657772,"sat":0.8,"sun":0.615,"fri":1.011,"v":5630,"t":"주거형","tier":1,"dow":[5574,5548,5783,5554,5691,4504,3460]},{"n":"남동인더스파크","l":["수인선"],"lat":37.407722,"lng":126.695216,"sat":0.344,"sun":0.229,"fri":0.983,"v":5593,"t":"업무·산업형","tier":0,"dow":[5525,5665,5572,5667,5538,1923,1278]},{"n":"별내","l":["경춘선"],"lat":37.64202,"lng":127.12684,"sat":0.779,"sun":0.624,"fri":1.023,"v":5417,"t":"주거형","tier":1,"dow":[5404,5457,5271,5439,5514,4222,3378]},{"n":"서강대","l":["경의선"],"lat":37.551881,"lng":126.935711,"sat":0.793,"sun":0.61,"fri":1.0,"v":5302,"t":"주거형","tier":1,"dow":[5224,5333,5374,5261,5320,4207,3234]},{"n":"경마공원","l":["과천선"],"lat":37.443885,"lng":127.007888,"sat":4.776,"sun":5.518,"fri":4.411,"v":5278,"t":"여가·관광형","tier":4,"dow":[1698,3454,3647,2895,14699,25212,29129]},{"n":"구반포","l":["9호선"],"lat":37.501364,"lng":126.987332,"sat":0.705,"sun":0.186,"fri":0.995,"v":5225,"t":"주거형","tier":1,"dow":[5047,5241,5337,5252,5251,3686,972]},{"n":"용두","l":["2호선"],"lat":37.574028,"lng":127.038091,"sat":0.714,"sun":0.527,"fri":1.013,"v":5215,"t":"주거형","tier":1,"dow":[5023,5204,5256,5280,5314,3725,2749]},{"n":"삼동","l":["경강선"],"lat":37.409522,"lng":127.20336,"sat":0.649,"sun":0.477,"fri":1.005,"v":5201,"t":"주거형","tier":1,"dow":[5103,5203,5258,5196,5245,3378,2482]},{"n":"버티고개","l":["6호선"],"lat":37.548013,"lng":127.007055,"sat":0.725,"sun":0.563,"fri":1.014,"v":5026,"t":"주거형","tier":1,"dow":[4983,5016,5059,4985,5090,3646,2830]}],"paths":[[[37.57996,127.04458],[37.5781,127.03489],[37.57605,127.02463],[37.5732,127.01648],[37.57169,127.01093],[37.57093,127.00185],[37.5716,126.99179],[37.57016,126.98292],[37.56571,126.97709],[37.55723,126.97103]],[[37.67027,127.07907],[37.66088,127.07357],[37.65627,127.06328],[37.65309,127.04727],[37.64863,127.03471],[37.63805,127.02573],[37.62667,127.02598],[37.61329,127.03005],[37.60341,127.02505],[37.59261,127.01644],[37.58846,127.00622],[37.58234,127.00184],[37.57169,127.01093],[37.56561,127.00905],[37.56121,126.99408],[37.56099,126.98632],[37.55851,126.97825],[37.55723,126.97103],[37.54456,126.97211],[37.53408,126.9726],[37.52917,126.96789],[37.52229,126.97473],[37.50288,126.97815],[37.48626,126.98199],[37.47695,126.98165]],[[37.35356,126.94846],[37.37222,126.94343],[37.38465,126.93543],[37.40159,126.92287],[37.41923,126.90871],[37.43505,126.90229],[37.45563,126.89398],[37.46661,126.88925],[37.48034,126.88266],[37.50304,126.88197],[37.50896,126.89108],[37.5155,126.90763],[37.51762,126.91484],[37.51334,126.92638],[37.51353,126.94101],[37.52985,126.96456],[37.54102,126.9713],[37.55723,126.97103]],[[37.76622,126.77464],[37.75132,126.76535],[37.72583,126.76726],[37.71233,126.76136],[37.69402,126.76109],[37.68208,126.76985],[37.67235,126.78624],[37.65824,126.79446]],[[37.61881,126.82078],[37.6121,126.83415],[37.61231,126.84322],[37.60289,126.86839]],[[37.58084,126.89561],[37.57747,126.90045],[37.56849,126.91549],[37.55764,126.92668],[37.55513,126.93693],[37.55188,126.93571],[37.5426,126.9521],[37.53923,126.96138],[37.55723,126.97103]],[[37.56238,126.80129],[37.56678,126.82731]],[[37.55764,126.92668],[37.5426,126.9521],[37.55723,126.97103]],[[37.52007,126.85291],[37.5124,126.86582],[37.50896,126.89108],[37.51793,126.89476],[37.52571,126.89661],[37.53495,126.90277],[37.54946,126.91381],[37.55764,126.92668],[37.55513,126.93693],[37.55673,126.94601],[37.55734,126.95614],[37.5597,126.96438],[37.56571,126.97709],[37.56601,126.98262],[37.56631,126.9917],[37.56735,126.99803],[37.56561,127.00905],[37.56564,127.01961],[37.56435,127.02935],[37.56124,127.03695],[37.55527,127.04366],[37.54718,127.04737],[37.54458,127.05596],[37.54037,127.06919],[37.53708,127.08592],[37.53509,127.09468],[37.52073,127.10379],[37.51326,127.10016],[37.51169,127.08616],[37.51102,127.0737],[37.50884,127.06316],[37.50429,127.0482],[37.50062,127.03646],[37.49799,127.02791],[37.49396,127.01467],[37.4919,127.00792],[37.48143,126.9976],[37.47695,126.98165],[37.47693,126.96369],[37.48125,126.95274],[37.48236,126.94189],[37.4842,126.92972],[37.48746,126.91315],[37.48527,126.9014],[37.49301,126.89708]],[[37.57605,127.02463],[37.57403,127.03809],[37.5619,127.0509]],[[37.55695,127.13702],[37.55021,127.12756],[37.53864,127.12331],[37.53034,127.12051],[37.51741,127.11236],[37.51326,127.10016],[37.50556,127.10683],[37.4997,127.11218],[37.49224,127.11776],[37.48586,127.1225],[37.4787,127.12619],[37.47105,127.12673],[37.4624,127.13977],[37.45712,127.14991],[37.45153,127.15982],[37.44521,127.15687],[37.44092,127.14756],[37.43743,127.14072],[37.43382,127.12984]],[[37.64803,126.91392],[37.63676,126.91882],[37.61923,126.92104],[37.61055,126.92982],[37.60093,126.93576],[37.58907,126.94374],[37.5823,126.95029],[37.57457,126.95775],[37.57576,126.97353],[37.57648,126.98544],[37.5716,126.99179],[37.56631,126.9917],[37.56121,126.99408],[37.55905,127.0056],[37.55426,127.01036],[37.54803,127.01587],[37.54168,127.01727],[37.52707,127.02846],[37.51633,127.02011],[37.51276,127.01122],[37.50489,127.00492],[37.49396,127.01467],[37.48501,127.01619],[37.48448,127.0339],[37.48695,127.04677],[37.49092,127.05545],[37.49461,127.06364],[37.49351,127.07953],[37.48368,127.08439],[37.48747,127.10142],[37.49224,127.11776],[37.49592,127.12454],[37.50213,127.12832]],[[37.49209,126.82302],[37.48664,126.83871],[37.47925,126.85488],[37.47605,126.86791],[37.48034,126.88266],[37.48606,126.88725],[37.49301,126.89708],[37.50008,126.90993],[37.49987,126.92043],[37.4997,126.92828],[37.5049,126.93915],[37.50283,126.94791],[37.49603,126.95382],[37.4846,126.97125],[37.4852,126.98161],[37.48762,126.99351],[37.50489,127.00492],[37.50818,127.01173],[37.51109,127.02142],[37.51423,127.03166],[37.51718,127.04126],[37.51937,127.05335],[37.53154,127.0667],[37.54037,127.06919],[37.54801,127.07466],[37.55709,127.07958],[37.56592,127.08432],[37.57365,127.08673],[37.58089,127.08848],[37.58858,127.0875],[37.59558,127.08572],[37.60254,127.07926],[37.61064,127.07773],[37.61734,127.07474],[37.62574,127.0729],[37.63635,127.06799],[37.64458,127.0643],[37.65627,127.06328],[37.66494,127.05768],[37.67785,127.05531],[37.68953,127.04605]],[[37.5046,127.02506],[37.50421,127.01526],[37.50489,127.00492],[37.50341,126.99592],[37.50136,126.98733],[37.50288,126.97815],[37.50877,126.96371],[37.51289,126.95322],[37.51353,126.94101],[37.51727,126.92842],[37.52175,126.92436],[37.5281,126.91787],[37.53495,126.90277],[37.53802,126.89352],[37.54428,126.88308],[37.54694,126.87492],[37.55063,126.86569],[37.5574,126.86194],[37.56139,126.85446],[37.56838,126.84133],[37.56678,126.82731],[37.56753,126.8166],[37.56373,126.81068],[37.56238,126.80129]],[[37.35008,127.10891],[37.36599,127.10807],[37.37846,127.11432],[37.38513,127.12359],[37.39537,127.12825],[37.41119,127.12871],[37.43382,127.12984],[37.44002,127.12771],[37.44861,127.1267],[37.47105,127.12673],[37.48747,127.10142],[37.49137,127.07272],[37.48912,127.06614],[37.48684,127.05886],[37.49092,127.05545],[37.49624,127.05287],[37.50429,127.0482],[37.51073,127.04368],[37.51718,127.04126],[37.52738,127.04053],[37.54362,127.04471]],[[37.56238,126.80129],[37.56118,126.81197],[37.56018,126.82545],[37.5586,126.83767],[37.54877,126.83632],[37.54151,126.84046],[37.53177,126.84668],[37.525,126.85619],[37.52607,126.86493],[37.5245,126.87518],[37.52557,126.88613],[37.52571,126.89661],[37.52267,126.90514],[37.51762,126.91484],[37.52175,126.92436],[37.5271,126.9329],[37.53957,126.94593],[37.5426,126.9521],[37.55374,126.95682],[37.5597,126.96438],[37.56577,126.96664],[37.57153,126.97717],[37.5716,126.99179],[37.56735,126.99803],[37.56561,127.00905],[37.56061,127.01399],[37.55455,127.02033],[37.55732,127.02948],[37.56124,127.03695],[37.5661,127.04297],[37.56675,127.0527],[37.56144,127.06462],[37.55709,127.07958],[37.55169,127.08976],[37.5453,127.10357],[37.53864,127.12331],[37.5358,127.13248],[37.5378,127.14],[37.54548,127.14285],[37.55137,127.144],[37.555,127.15415],[37.55671,127.16642],[37.55749,127.17593],[37.56093,127.19388],[37.55203,127.20386],[37.54205,127.20612],[37.53972,127.22345]],[[37.52779,127.13625],[37.5162,127.13092],[37.50886,127.12613],[37.50213,127.12832],[37.49808,127.13482],[37.4931,127.14415],[37.49499,127.15278]],[[37.57745,126.81274],[37.5724,126.80617]],[[37.4691,126.94506],[37.472,126.93394],[37.47823,126.93304],[37.4842,126.92972],[37.4903,126.92751],[37.49296,126.9235],[37.49557,126.91808],[37.49987,126.92043],[37.50605,126.92271],[37.51334,126.92638],[37.51727,126.92842]],[[37.61289,127.10322],[37.61728,127.0914],[37.62006,127.08469],[37.61734,127.07474],[37.61487,127.0656],[37.61054,127.05643],[37.60638,127.04849],[37.60195,127.04152],[37.59051,127.0363],[37.58627,127.029],[37.58527,127.01935],[37.57966,127.01524],[37.5732,127.01648],[37.56564,127.01961],[37.56061,127.01399],[37.55426,127.01036],[37.54801,127.00705],[37.53963,127.00172],[37.53449,126.9943],[37.53468,126.98669],[37.53408,126.9726],[37.53923,126.96138],[37.5426,126.9521],[37.54777,126.94207],[37.54746,126.93199],[37.54772,126.92285],[37.54946,126.91381],[37.55609,126.91005],[37.56352,126.90334],[37.56953,126.8993],[37.57747,126.90045],[37.58388,126.90964],[37.59115,126.91363],[37.5986,126.91558],[37.60602,126.92274],[37.61138,126.91727],[37.61923,126.92104],[37.61846,126.93303],[37.61055,126.92982]],[[37.52943,127.00917],[37.54168,127.01727],[37.56124,127.03695],[37.57996,127.04458],[37.59607,127.06355],[37.60185,127.06732],[37.61487,127.0656],[37.62363,127.06184],[37.63321,127.05883],[37.6448,127.05127],[37.65309,127.04727],[37.6675,127.04427],[37.67956,127.0456],[37.68953,127.04605],[37.70991,127.04745],[37.72442,127.04736],[37.73842,127.04596],[37.74858,127.04421],[37.75938,127.04229],[37.77438,127.04471]],[[37.49676,126.87079],[37.49459,126.85968],[37.49453,126.84537],[37.49209,126.82302],[37.48518,126.8115],[37.48275,126.79544],[37.48405,126.78269],[37.48656,126.76484],[37.4876,126.75366],[37.48842,126.74109],[37.48945,126.72451],[37.48366,126.7077],[37.47141,126.7029],[37.46474,126.69418],[37.46505,126.67974],[37.46607,126.66867],[37.46677,126.65667],[37.46845,126.64271],[37.47528,126.6328]],[[37.38979,126.95081],[37.39429,126.96388],[37.40155,126.97671]],[[37.42651,126.98978],[37.43302,126.99657],[37.43568,127.00652],[37.44389,127.00789],[37.45167,127.0023]],[[37.5239,126.8049],[37.50538,126.79734]],[[37.58946,127.05758],[37.59492,127.07612],[37.59558,127.08572],[37.59955,127.09191],[37.6066,127.10791]],[[37.60339,127.14387],[37.60881,127.16115]],[[37.58678,127.20883],[37.57962,127.22267]],[[37.57605,127.02463],[37.58527,127.01935],[37.59261,127.01644],[37.60313,127.0134],[37.61207,127.00825],[37.62024,127.01363],[37.62134,127.02047],[37.62691,127.01811],[37.63413,127.01751],[37.64154,127.01679],[37.6495,127.01368],[37.65603,127.01327],[37.66291,127.01271]],[[37.52919,127.14874],[37.51968,127.13799],[37.5162,127.13092],[37.5164,127.1165],[37.51037,127.11222],[37.50556,127.10683],[37.50256,127.09703],[37.50474,127.08803],[37.51102,127.0737],[37.51422,127.06024],[37.51301,127.05328],[37.51073,127.04368],[37.50729,127.03387]],[[37.64803,126.91392],[37.65308,126.89556],[37.65066,126.87264],[37.65332,126.84304],[37.63459,126.83265],[37.63163,126.81102],[37.64311,126.78787],[37.65221,126.77762],[37.65948,126.77336],[37.67007,126.76133],[37.67609,126.74757]],[[37.35173,126.74299],[37.36236,126.73871]],[[37.39537,127.12825],[37.39476,127.11122]],[[37.46079,126.6383],[37.44849,126.64962],[37.42851,126.65777],[37.4178,126.67894],[37.41305,126.68665],[37.40772,126.69522],[37.40164,126.70863],[37.40061,126.72248],[37.40095,126.73352],[37.39177,126.7427]],[[37.64831,127.14395],[37.64202,127.12684],[37.63412,127.11476],[37.61289,127.10322]]],"meta":{"period":"2026-01 ~ 2026-06","count":408,"skipped_small":58,"skipped_bbox":62,"skipped_nocoord":0}};
+
+const TYPES = ["업무·산업형", "주거형", "도심혼합형", "상권형", "여가·관광형"];
+const METRICS = [
+  { id: "sat", label: "토요일지수", sub: "토요일 통행량 ÷ 평일 평균", lo: "업무·산업", hi: "여가·상권", semantic: [0.55, 0.85, 1.15, 1.60] },
+  { id: "sun", label: "일요일지수", sub: "일요일 통행량 ÷ 평일 평균", lo: "업무·산업", hi: "여가·상권", semantic: [0.50, 0.80, 1.10, 1.50] },
+  { id: "fri", label: "금요일지수", sub: "금요일 ÷ 화·수·목 평균", lo: "금요일 약함", hi: "금요일 강함", semantic: [0.90, 0.97, 1.03, 1.12] },
+  { id: "type", label: "역 유형", sub: "토요일지수 구간 분류", lo: "업무·산업", hi: "여가·관광", semantic: [0.55, 0.85, 1.15, 1.60] },
+];
+
+const state = {
+  metric: "sat",
+  line: "",
+  type: "",
+  size: 5000,
+  q: "",
+  neutral: "soft",
+  base: "warm",
+  bin: "semantic",
+  sel: null,
+};
+
+const $ = (s) => document.querySelector(s);
+const svg = $("#map");
+const NS = "http://www.w3.org/2000/svg";
+const fmt = (n) => n.toLocaleString("ko-KR");
+
+function metric() { return METRICS.find((m) => m.id === state.metric); }
+function valueOf(s) { return state.metric === "type" ? s.sat : s[state.metric]; }
+function colorVar(i) { return i === 2 ? (state.neutral === "soft" ? "var(--c3)" : "var(--c3alt)") : `var(--c${i + 1})`; }
+
+function quantileEdges(vals) {
+  const a = [...vals].sort((x, y) => x - y);
+  const at = (p) => {
+    const i = (a.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+    return a[lo] + (a[hi] - a[lo]) * (i - lo);
+  };
+  return [at(0.2), at(0.4), at(0.6), at(0.8)];
+}
+
+function visible() {
+  return DATA.stations.filter((s) =>
+    s.v >= state.size &&
+    (!state.line || s.l.includes(state.line)) &&
+    (!state.type || s.t === state.type) &&
+    (!state.q || s.n.includes(state.q))
+  );
+}
+
+let edges = [];
+function computeEdges(rows) {
+  edges = state.bin === "quantile" && state.metric !== "type"
+    ? quantileEdges(rows.map(valueOf))
+    : metric().semantic;
+}
+function classOf(s) {
+  const v = valueOf(s);
+  let i = 0;
+  while (i < edges.length && v >= edges[i]) i++;
+  return i;
+}
+
+// ---- 투영 ----
+const lats = DATA.stations.map((s) => s.lat), lngs = DATA.stations.map((s) => s.lng);
+const latMid = (Math.min(...lats) + Math.max(...lats)) / 2;
+const kx = Math.cos(latMid * Math.PI / 180);
+const bx = [Math.min(...lngs) * kx, Math.max(...lngs) * kx];
+const by = [Math.min(...lats), Math.max(...lats)];
+const PAD = 26;
+const W = 1000;
+const H = Math.round(W * (by[1] - by[0]) / (bx[1] - bx[0]));
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+const px = (lng) => PAD + (lng * kx - bx[0]) / (bx[1] - bx[0]) * (W - PAD * 2);
+const py = (lat) => PAD + (by[1] - lat) / (by[1] - by[0]) * (H - PAD * 2);
+
+const rMin = Math.sqrt(Math.min(...DATA.stations.map((s) => s.v)));
+const rMax = Math.sqrt(Math.max(...DATA.stations.map((s) => s.v)));
+const radius = (v) => 3.2 + 13 * (Math.sqrt(v) - rMin) / (rMax - rMin);
+
+function drawBase() {
+  const g = document.createElementNS(NS, "g");
+  if (state.base !== "none") {
+    const rect = document.createElementNS(NS, "rect");
+    rect.setAttribute("width", W); rect.setAttribute("height", H);
+    rect.setAttribute("fill", "var(--basemap)");
+    g.appendChild(rect);
+    for (let x = 0; x <= W; x += 62) {
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("x1", x); l.setAttribute("x2", x); l.setAttribute("y1", 0); l.setAttribute("y2", H);
+      l.setAttribute("stroke", "var(--basegrid)"); l.setAttribute("stroke-width", "1");
+      g.appendChild(l);
+    }
+    for (let y = 0; y <= H; y += 62) {
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("y1", y); l.setAttribute("y2", y); l.setAttribute("x1", 0); l.setAttribute("x2", W);
+      l.setAttribute("stroke", "var(--basegrid)"); l.setAttribute("stroke-width", "1");
+      g.appendChild(l);
+    }
+  }
+  for (const path of DATA.paths) {
+    const p = document.createElementNS(NS, "polyline");
+    p.setAttribute("points", path.map(([la, ln]) => `${px(ln).toFixed(1)},${py(la).toFixed(1)}`).join(" "));
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "var(--baseline-net)");
+    p.setAttribute("stroke-width", "2.5");
+    p.setAttribute("stroke-linejoin", "round");
+    p.setAttribute("stroke-linecap", "round");
+    g.appendChild(p);
+  }
+  return g;
+}
+
+function render() {
+  const rows = visible();
+  computeEdges(rows);
+  svg.textContent = "";
+  svg.appendChild(drawBase());
+
+  const gDots = document.createElementNS(NS, "g");
+  const sorted = [...rows].sort((a, b) => b.v - a.v);
+  for (const s of sorted) {
+    const g = document.createElementNS(NS, "g");
+    g.setAttribute("class", "st" + (state.sel === s.n ? " sel" : ""));
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    const ci = classOf(s);
+    g.setAttribute("aria-label", `${s.n} ${metric().label} ${valueOf(s).toFixed(2)} 일평균 ${fmt(s.v)}명`);
+    const r = radius(s.v);
+    const hit = document.createElementNS(NS, "circle");
+    hit.setAttribute("class", "hit");
+    hit.setAttribute("cx", px(s.lng)); hit.setAttribute("cy", py(s.lat));
+    hit.setAttribute("r", Math.max(r + 4, 11));
+    const dot = document.createElementNS(NS, "circle");
+    dot.setAttribute("class", "dot");
+    dot.setAttribute("cx", px(s.lng)); dot.setAttribute("cy", py(s.lat));
+    dot.setAttribute("r", r.toFixed(1));
+    dot.setAttribute("fill", colorVar(ci));
+    g.append(dot, hit);
+    g._s = s;
+    gDots.appendChild(g);
+  }
+  svg.appendChild(gDots);
+
+  // 상·하위 5개만 직접 라벨 (F1.7)
+  const byVal = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
+  const marked = [...byVal.slice(0, 5), ...byVal.slice(-5)];
+  const gl = document.createElementNS(NS, "g");
+  for (const s of marked) {
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("class", "lbl");
+    t.setAttribute("x", px(s.lng) + radius(s.v) + 5);
+    t.setAttribute("y", py(s.lat) + 3.5);
+    t.textContent = `${s.n} ${valueOf(s).toFixed(2)}`;
+    gl.appendChild(t);
+  }
+  svg.appendChild(gl);
+
+  drawLegend(rows);
+  $("#fCount").textContent = `${fmt(rows.length)}개 역 표시 중 · 필터로 ${fmt(DATA.stations.length - rows.length)}개 제외`;
+}
+
+function drawLegend(rows) {
+  const m = metric();
+  $("#lgTitle").textContent = m.label;
+  $("#lgSub").textContent = m.sub + (state.bin === "quantile" && state.metric !== "type" ? " · 분포 기준 오분위" : " · 의미 기준");
+  $("#lgLo").textContent = m.lo;
+  $("#lgHi").textContent = m.hi;
+  const counts = [0, 0, 0, 0, 0];
+  for (const s of rows) counts[classOf(s)]++;
+  $("#lgRamp").innerHTML = [0, 1, 2, 3, 4]
+    .map((i) => `<div style="background:${colorVar(i)}" title="${TYPES[i]} ${counts[i]}개"></div>`).join("");
+  $("#lgTicks").innerHTML =
+    `<span>낮음</span>` + edges.map((e) => `<span>${e.toFixed(2)}</span>`).join("") + `<span>높음</span>`;
+}
+
+// ---- 패널 ----
+function showPanel(s) {
+  if (!s) { $("#panel").innerHTML = '<p class="empty">지도에서 역을 선택하세요.</p>'; return; }
+  const mx = Math.max(...s.dow);
+  const bars = s.dow.map((v, i) =>
+    `<i class="${i >= 5 ? "we" : ""}" style="height:${Math.round(v / mx * 100)}%"></i>`).join("");
+  $("#panel").innerHTML = `
+    <div class="card">
+      <div class="name">${s.n}</div>
+      <div class="lines">${s.l.join(" · ")}</div>
+      <span class="chip"><span class="swatch" style="background:${colorVar(classOf(s))}"></span>${s.t}</span>
+      <div class="kv">
+        <div><div class="k">토요일지수</div><div class="v">${s.sat.toFixed(2)}</div></div>
+        <div><div class="k">일요일지수</div><div class="v">${s.sun.toFixed(2)}</div></div>
+        <div><div class="k">일평균</div><div class="v">${fmt(s.v)}</div></div>
+      </div>
+      <div class="spark">${bars}</div>
+      <div class="sparkx"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
+    </div>`;
+}
+
+// ---- 툴팁 ----
+const tip = $("#tip");
+function showTip(e, s) {
+  tip.innerHTML = `<b>${s.n}</b><br><span style="color:var(--muted)">${s.l.join(" · ")}</span>
+    <div class="r"><span>${metric().label}</span><span>${valueOf(s).toFixed(2)}</span></div>
+    <div class="r"><span>일평균</span><span>${fmt(s.v)}명</span></div>`;
+  tip.classList.add("on");
+  const pad = 14;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX + pad, innerWidth - r.width - 8) + "px";
+  tip.style.top = Math.max(8, Math.min(e.clientY + pad, innerHeight - r.height - 8)) + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+
+svg.addEventListener("mousemove", (e) => {
+  const g = e.target.closest(".st");
+  if (g) showTip(e, g._s); else hideTip();
+});
+svg.addEventListener("mouseleave", hideTip);
+svg.addEventListener("click", (e) => {
+  const g = e.target.closest(".st");
+  if (!g) return;
+  state.sel = g._s.n; showPanel(g._s); render();
+});
+svg.addEventListener("keydown", (e) => {
+  const g = e.target.closest(".st");
+  if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); state.sel = g._s.n; showPanel(g._s); render(); }
+});
+
+// ---- 컨트롤 ----
+$("#metrics").innerHTML = METRICS.map((m) => `
+  <label class="radio">
+    <input type="radio" name="metric" value="${m.id}" ${m.id === state.metric ? "checked" : ""}>${m.label}
+    <span class="note">${m.sub}</span>
+  </label>`).join("") + `
+  <label class="radio">
+    <input type="radio" name="metric" value="inflow" disabled>순유입률 <span class="warnmark">⚠</span>
+    <span class="note">신호가 약해 보조 지표로만 제공합니다 (중앙값 −0.009, 사분위 −0.028~+0.010). 시안에서는 비활성.</span>
+  </label>`;
+
+$("#metrics").addEventListener("change", (e) => {
+  if (e.target.value === "inflow") return;
+  state.metric = e.target.value; render();
+});
+
+const lineSel = $("#fLine");
+const allLines = [...new Set(DATA.stations.flatMap((s) => s.l))].sort();
+lineSel.innerHTML = `<option value="">전체</option>` + allLines.map((l) => `<option>${l}</option>`).join("");
+lineSel.addEventListener("change", () => { state.line = lineSel.value; render(); });
+
+const typeSel = $("#fType");
+typeSel.innerHTML = `<option value="">전체</option>` + TYPES.map((t) => `<option>${t}</option>`).join("");
+typeSel.addEventListener("change", () => { state.type = typeSel.value; render(); });
+
+$("#fSize").addEventListener("change", (e) => { state.size = +e.target.value; render(); });
+$("#q").addEventListener("input", (e) => { state.q = e.target.value.trim(); render(); });
+
+document.querySelectorAll(".seg").forEach((seg) => {
+  seg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    if (b.dataset.neutral) state.neutral = b.dataset.neutral;
+    if (b.dataset.base) state.base = b.dataset.base;
+    if (b.dataset.bin) state.bin = b.dataset.bin;
+    render();
+    if (state.sel) showPanel(DATA.stations.find((s) => s.n === state.sel));
+  });
+});
+
+// ---- 표 보기 ----
+const dlg = $("#tableview");
+$("#openTable").addEventListener("click", () => {
+  const rows = visible().sort((a, b) => valueOf(b) - valueOf(a));
+  $("#tv").innerHTML = `
+    <thead><tr>
+      <th>역명</th><th>노선</th><th>유형</th>
+      <th class="num">토</th><th class="num">일</th><th class="num">금</th><th class="num">일평균</th>
+    </tr></thead>
+    <tbody>${rows.map((s) => `<tr>
+      <td><span class="swatch" style="background:${colorVar(classOf(s))}"></span>${s.n}</td>
+      <td>${s.l.join(", ")}</td><td>${s.t}</td>
+      <td class="num">${s.sat.toFixed(2)}</td><td class="num">${s.sun.toFixed(2)}</td>
+      <td class="num">${s.fri.toFixed(2)}</td><td class="num">${fmt(s.v)}</td>
+    </tr>`).join("")}</tbody>`;
+  dlg.showModal();
+});
+$("#closeTable").addEventListener("click", () => dlg.close());
+
+render();
+</script>

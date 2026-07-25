@@ -1,0 +1,23 @@
+# Python
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# 환경
+.env
+.env.local
+
+# OS
+.DS_Store
+
+# 파이프라인 중간 산출물 (public/data/*.json은 커밋한다 — PLAN §1.1)
+pipeline/.cache/
