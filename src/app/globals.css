@@ -1,3 +1,184 @@
 @import "tailwindcss";
 
-/* 디자인 토큰은 M4에서 DESIGN.md §3.1 값으로 정의한다. */
+/* 디자인 토큰 — DESIGN.md §3.1. 모든 값은 팔레트 검증기를 실행해 얻은 것이다. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.1);
+  --hover: rgba(11, 11, 11, 0.045);
+  --ring: #fcfcfb;
+  /* 계열 색 (최대 3) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  /* 발산 5단계 — 낮음 → 높음 */
+  --div-1: #b83232;
+  --div-2: #e88b8a;
+  --div-3: #e1e0d9;
+  --div-4: #86b6ef;
+  --div-5: #1c5cab;
+  /* 상태 색 (예약) */
+  --warning: #fab219;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.1);
+    --hover: rgba(255, 255, 255, 0.06);
+    --ring: #1a1a19;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --div-1: #e88b8a;
+    --div-2: #9c2b2b;
+    --div-3: #383835;
+    --div-4: #184f95;
+    --div-5: #6da7ec;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #ffffff;
+  --ink2: #c3c2b7;
+  --muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255, 255, 255, 0.1);
+  --hover: rgba(255, 255, 255, 0.06);
+  --ring: #1a1a19;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --div-1: #e88b8a;
+  --div-2: #9c2b2b;
+  --div-3: #383835;
+  --div-4: #184f95;
+  --div-5: #6da7ec;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo",
+    "Malgun Gothic", sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; }
+
+:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+
+/* 지도 마커 위 라벨 — 배경 지도에서 읽히도록 서피스 색으로 테두리를 준다 */
+.map-label {
+  font-size: 11px;
+  color: var(--ink2);
+  white-space: nowrap;
+  paint-order: stroke;
+  -webkit-text-stroke: 3px var(--page);
+}
+
+.leaflet-container {
+  background: var(--page);
+  font-family: inherit;
+}
+.leaflet-control-attribution {
+  background: var(--surface) !important;
+  color: var(--muted) !important;
+  font-size: 10px !important;
+}
+.leaflet-control-attribution a { color: var(--ink2) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 기능 지도 레이아웃 — 지도 중심 탐색형 (DESIGN §2.1) */
+.explorer {
+  display: flex;
+  height: calc(100vh - 56px);
+  min-height: 560px;
+}
+@supports (height: 100dvh) {
+  .explorer { height: calc(100dvh - 56px); }
+}
+.explorer-map {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.explorer-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 500;
+  max-width: min(320px, calc(100% - 32px));
+}
+.explorer-table-button {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 500;
+}
+.explorer-aside {
+  width: 320px;
+  flex: none;
+  padding: 18px 18px 28px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+.explorer-section + .explorer-section {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.explorer-heading {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+/* 1024px 미만에서는 우측 패널이 하단 시트가 된다 (N3) */
+@media (max-width: 1023px) {
+  .explorer {
+    flex-direction: column;
+    height: auto;
+  }
+  .explorer-map { height: 58vh; min-height: 360px; }
+  .explorer-aside {
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 12px 12px 0 0;
+    margin-top: -12px;
+    overflow-y: visible;
+  }
+  .explorer-legend { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+}
