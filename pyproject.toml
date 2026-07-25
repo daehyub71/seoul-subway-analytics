@@ -8,6 +8,11 @@ select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF"]
 # 한글 문서·문자열에서 −(마이너스 기호)·×·· 는 의도한 표기다 (DESIGN §3.2)
 ignore = ["RUF001", "RUF002", "RUF003"]
 
+[[tool.mypy.overrides]]
+# statsmodels는 타입 스텁을 제공하지 않는다 (py.typed 없음)
+module = ["statsmodels.*"]
+ignore_missing_imports = true
+
 [tool.mypy]
 # python_version을 고정하지 않는다 — 3.11로 고정하면 numpy 스텁의 3.12 문법에서 멈춘다.
 # 3.11 호환성은 ruff의 target-version = "py311"이 검사한다.

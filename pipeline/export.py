@@ -169,6 +169,8 @@ def write_payloads(payloads: dict[str, dict[str, Any]], output_dir: Path) -> Exp
     schema.validate_series(payloads["station_dow"], "years", stride=len(DOW_NAMES))
     schema.validate_shift(payloads["weekday_shift"])
     schema.validate_meta(payloads["meta"])
+    if "did_uisinseol" in payloads:
+        schema.validate_did(payloads["did_uisinseol"])
 
     output_dir.mkdir(parents=True, exist_ok=True)
     sizes = {}

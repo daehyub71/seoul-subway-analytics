@@ -16,6 +16,7 @@ import pandas as pd
 
 from pipeline import paths
 from pipeline.aggregate import aggregate_station_daily, station_lines, weekday_daily_mean
+from pipeline.did.report import build_did_payload
 from pipeline.export import ExportResult, build_payloads, write_payloads
 from pipeline.io.coords import CoordJoin, join_coords
 from pipeline.io.loader import load_card_data
@@ -52,13 +53,15 @@ def build(files: list[Path] | None = None) -> NormalizedData:
 
 def export(data: NormalizedData) -> ExportResult:
     """수도권으로 한정한 뒤 사전집계 JSON을 산출한다."""
+    metro = filter_metro(data.daily)
     payloads = build_payloads(
-        daily=filter_metro(data.daily),
+        daily=metro,
         lines=data.lines,
         coords=data.coords.found,
         missing_coords=data.coords.missing,
         excluded_stations=sorted(NON_METRO_STATIONS),
     )
+    payloads["did_uisinseol"] = build_did_payload(metro, data.coords.found)
     return write_payloads(payloads, paths.OUTPUT_DIR)
 
 

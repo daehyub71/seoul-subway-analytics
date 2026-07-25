@@ -82,6 +82,20 @@ def validate_shift(payload: dict[str, Any]) -> None:
             _require(field in row, f"필수 필드 누락: {field}")
 
 
+def validate_did(payload: dict[str, Any]) -> None:
+    _require(payload.get("schema_version") == SCHEMA_VERSION, "schema_version 불일치")
+    for field in ("event", "groups", "estimates", "parallel_trend", "event_study", "caveats"):
+        _require(field in payload, f"필수 필드 누락: {field}")
+
+    estimates = payload["estimates"]
+    for key in ("primary", "trend_adjusted", "transfer"):
+        _require(key in estimates, f"추정치 누락: {key}")
+        _require("effect_pct" in estimates[key], f"{key}에 effect_pct가 없다")
+
+    _require(bool(payload["caveats"]), "한계 문구가 비어 있다")
+    _require(len(payload["event_study"]) > 0, "이벤트 스터디가 비어 있다")
+
+
 def validate_meta(payload: dict[str, Any]) -> None:
     _require(payload.get("schema_version") == SCHEMA_VERSION, "schema_version 불일치")
     for field in ("period", "counts", "excluded", "source"):
