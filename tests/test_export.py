@@ -38,16 +38,16 @@ def test_saturday_index_range(payloads: dict[str, Any]) -> None:
 
 
 def test_station_type_distribution(payloads: dict[str, Any]) -> None:
-    """SPEC §5 — 주거형에 크게 쏠린다는 사실 자체를 고정한다."""
+    """SPEC §5 — 평일 우위형에 크게 쏠린다는 사실 자체를 고정한다."""
     counts: dict[str, int] = {}
     for row in payloads["stations"]["stations"]:
         counts[row["type"]] = counts.get(row["type"], 0) + 1
     assert counts == {
-        "업무·산업형": 36,
-        "주거형": 328,
-        "도심혼합형": 81,
-        "상권형": 12,
-        "여가·관광형": 2,
+        "평일 집중형": 36,
+        "평일 우위형": 328,
+        "요일 균형형": 81,
+        "주말 우위형": 12,
+        "주말 집중형": 2,
     }
 
 

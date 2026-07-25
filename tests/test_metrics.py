@@ -69,16 +69,16 @@ def test_dow_profile_drops_stations_missing_a_weekday() -> None:
 @pytest.mark.parametrize(
     ("sat_index", "expected"),
     [
-        (0.34, "업무·산업형"),
-        (0.54, "업무·산업형"),
-        (0.55, "주거형"),
-        (0.84, "주거형"),
-        (0.85, "도심혼합형"),
-        (1.14, "도심혼합형"),
-        (1.15, "상권형"),
-        (1.59, "상권형"),
-        (1.60, "여가·관광형"),
-        (4.78, "여가·관광형"),
+        (0.34, "평일 집중형"),
+        (0.54, "평일 집중형"),
+        (0.55, "평일 우위형"),
+        (0.84, "평일 우위형"),
+        (0.85, "요일 균형형"),
+        (1.14, "요일 균형형"),
+        (1.15, "주말 우위형"),
+        (1.59, "주말 우위형"),
+        (1.60, "주말 집중형"),
+        (4.78, "주말 집중형"),
     ],
 )
 def test_classify_station_boundaries(sat_index: float, expected: str) -> None:
@@ -86,8 +86,8 @@ def test_classify_station_boundaries(sat_index: float, expected: str) -> None:
 
 
 def test_station_types_are_ordered_low_to_high() -> None:
-    assert STATION_TYPES[0] == "업무·산업형"
-    assert STATION_TYPES[-1] == "여가·관광형"
+    assert STATION_TYPES[0] == "평일 집중형"
+    assert STATION_TYPES[-1] == "주말 집중형"
 
 
 def test_net_inflow_rate() -> None:
